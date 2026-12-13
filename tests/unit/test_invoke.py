@@ -201,6 +201,27 @@ def test_handler_with_a_subject_token_synapse_refuses_is_401_without_starting_an
     assert aws.calls == [] and synapse.completions == []
 
 
+def test_handler_with_an_issuer_apart_from_the_address_checks_iss_against_the_issuer(
+    aws, synapse, monkeypatch
+):
+    # A local stack's functions reach Synapse at its Docker network address (SYNAPSE_ENDPOINT),
+    # while it signs run tokens with its public URL's /auth/v1 (SYNAPSE_ISSUER)
+    issuer = "http://localhost:8080/services-repository-develop-SNAPSHOT/auth/v1"
+    monkeypatch.setattr(invoke, "ISSUER", issuer)
+
+    # call under test
+    accepted, _ = _answer(
+        invoke.handler(
+            _invocation(SIGNER.subject_token(TASK_ID, RUN_ID, INTAKE_CLIENT, iss=issuer)), None
+        )
+    )
+    refused, _ = _answer(
+        invoke.handler(_invocation(SIGNER.subject_token(TASK_ID, RUN_ID, INTAKE_CLIENT)), None)
+    )
+
+    assert (accepted, refused) == (202, 401)
+
+
 @pytest.mark.parametrize(
     "token",
     [

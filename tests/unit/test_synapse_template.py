@@ -174,7 +174,8 @@ def test_find_refs():
     }
 
 
-@pytest.mark.parametrize("env", sorted(VALID_ENVS))
+# local's config is tools/local_stack.py's, written for one machine and git-ignored
+@pytest.mark.parametrize("env", sorted(VALID_ENVS - {"local"}))
 def test_repo_templates_reference_configured_buckets(env):
     template = load_template(f"config/synapse/{env}.yaml")
     bucket_names = {b["bucket_name"] for b in load_context_config(env).get("BUCKETS") or []}

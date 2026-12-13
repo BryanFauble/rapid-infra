@@ -9,7 +9,7 @@ import yaml
 from src import config_schema, rddc_sidecar
 
 # sandbox and poc: personal test environments, deployed from a laptop; never by CI
-VALID_ENVS = {"dev", "poc", "prod", "sandbox"}
+VALID_ENVS = {"dev", "local", "poc", "prod", "sandbox"}
 
 
 @functools.cache

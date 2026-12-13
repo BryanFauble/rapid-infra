@@ -23,11 +23,14 @@ import pulumi_aws as aws
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(__file__).resolve().parent / ".build"
 RUNTIME = "python3.13"
-ARCHITECTURE = "arm64"
+# arm64, but for a stack whose functions run on an x86_64 host's Docker, where arm64 is emulated
+# and starts too slowly for LocalStack (rapid:architecture in infra/Pulumi.local.yaml)
+ARCHITECTURE = pulumi.Config("rapid").get("architecture") or "arm64"
+_CPU = {"arm64": "aarch64", "x86_64": "x86_64"}[ARCHITECTURE]
 # uv's name for the platform of RUNTIME on ARCHITECTURE
-_PLATFORM = "aarch64-manylinux2014"
+_PLATFORM = f"{_CPU}-manylinux2014"
 # The Rust target of ARCHITECTURE, for the Prepare bundle's rddc-sidecar validator
-RDDC_TARGET = {"arm64": "aarch64", "x86_64": "x86_64"}[ARCHITECTURE] + "-unknown-linux-musl"
+RDDC_TARGET = f"{_CPU}-unknown-linux-musl"
 LOG_RETENTION_DAYS = 365
 FIVE_MINUTES = 300
 
@@ -35,9 +38,12 @@ FIVE_MINUTES = 300
 def bundle(name: str, requirements: Path | None, files: list[Path]) -> pulumi.Archive:
     """
     A directory with requirements (if any) installed for the Lambda platform, then files and
-    directories copied to its root. Rebuilt only when the requirements or a file changes.
+    directories copied to its root. Rebuilt only when the platform, the requirements or a file
+    changes.
     """
-    digest = hashlib.sha256(requirements.read_bytes() if requirements else b"")
+    digest = hashlib.sha256(
+        _PLATFORM.encode() + (requirements.read_bytes() if requirements else b"")
+    )
     for path in sorted(files):
         for item in sorted(path.rglob("*")) if path.is_dir() else [path]:
             if item.is_file() and "__pycache__" not in item.parts:
@@ -96,8 +102,16 @@ class Context:
     telemetry: dict
     alarm_topic: aws.sns.Topic
     errors_per_5_minutes: int = 1
+    # A stack on LocalStack 4.14 (rapid:localstack in infra/Pulumi.local.yaml), which answers 500
+    # to DescribeAlarms for a tagged alarm in the AWS provider's protocol (rpc-v2-cbor): its
+    # alarms go untagged
+    localstack: bool = False
     functions: dict = field(default_factory=dict)
     alarms: list = field(default_factory=list)
+
+    @property
+    def alarm_tags(self) -> dict | None:
+        return None if self.localstack else self.tags
 
 
 def assume_role_policy(service: str) -> str:
@@ -220,7 +234,7 @@ def function(
         ),
         alarm_actions=[ctx.alarm_topic.arn],
         ok_actions=[ctx.alarm_topic.arn],
-        tags=ctx.tags,
+        tags=ctx.alarm_tags,
     )
     ctx.functions[label] = (fn, log_group, alarm)
     return fn
@@ -246,7 +260,7 @@ def queue_age_alarm(ctx: Context, label: str, queue: aws.sqs.Queue, what: str):
         treat_missing_data="notBreaching",
         alarm_description=f"{what} has sat in the DLQ for an hour: read it, act on it, then purge",
         alarm_actions=[ctx.alarm_topic.arn],
-        tags=ctx.tags,
+        tags=ctx.alarm_tags,
     )
     depth = aws.cloudwatch.MetricAlarm(
         f"{label}-depth",
@@ -262,6 +276,6 @@ def queue_age_alarm(ctx: Context, label: str, queue: aws.sqs.Queue, what: str):
         treat_missing_data="notBreaching",
         alarm_description=f"{what} landed in the DLQ",
         alarm_actions=[ctx.alarm_topic.arn],
-        tags=ctx.tags,
+        tags=ctx.alarm_tags,
     )
     ctx.alarms += [alarm, depth]

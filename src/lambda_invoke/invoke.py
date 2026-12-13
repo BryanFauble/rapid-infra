@@ -62,6 +62,9 @@ secrets = boto3.client("secretsmanager")
 sfn = boto3.client("stepfunctions")
 
 AUTH = f"{task_run.SYNAPSE}/auth/v1"
+# The iss Synapse signs every run token with, its public /auth/v1 (infra/executor.py's issuer()):
+# not AUTH on a local stack, whose functions call it at another address (SYNAPSE.api_url)
+ISSUER = os.environ.get("SYNAPSE_ISSUER") or AUTH
 # {executorId: {"clientId", "clientSecret": its secret's name, "stateMachine"?}}
 EXECUTORS = json.loads(os.environ.get("EXECUTORS") or "{}")
 TASK_RUN_SUBJECT_TOKEN_TYPE = "TASK_RUN_SUBJECT_TOKEN"
@@ -161,7 +164,7 @@ def verify(subject_token: str) -> tuple[str, int, int]:
             key.key,
             algorithms=["RS256"],
             audience=list(clients),
-            issuer=AUTH,
+            issuer=ISSUER,
             options={"require": ["exp", "iss", "aud"]},
             # Synapse's clock and Lambda's may differ a little: iat or nbf a second ahead is valid
             leeway=10,

@@ -101,6 +101,10 @@ class Executors:
         rddc_files: Path,
     ):
         p, region, account = ctx.prefix, ctx.region, ctx.account
+        # Where the functions call Synapse, when not at endpoint (a local stack's Docker network
+        # address), and the iss the front doors check its run tokens for (src/lambda_invoke/)
+        synapse_api = synapse.get("api_url") or synapse["endpoint"]
+        issuer_env = {"SYNAPSE_ISSUER": issuer(synapse["endpoint"])}
         self.secret_prefix = f"{p}/run"
         run_secrets = f"arn:aws:secretsmanager:{region}:{account}:secret:{self.secret_prefix}"
         secrets = f"{run_secrets}/*"
@@ -163,7 +167,7 @@ class Executors:
         results_env = {"RESULTS_BUCKET": results_bucket.bucket}
         synapse_env = {
             "PYTHONWARNINGS": "default::DeprecationWarning",
-            "SYNAPSE_ENDPOINT": synapse["endpoint"],
+            "SYNAPSE_ENDPOINT": synapse_api,
         }
         provider_arns = [f"arn:aws:s3:::{name}" for name in provider_buckets]
         intake_name, apply_name = f"{p}-intake", f"{p}-apply"
@@ -275,7 +279,7 @@ class Executors:
                 memory=3008,
                 environment={
                     "ENVIRONMENT": ctx.environment,
-                    "SYNAPSE_ENDPOINT": synapse["endpoint"],
+                    "SYNAPSE_ENDPOINT": synapse_api,
                     "PULUMI_BACKEND_URL": f"s3://{state_bucket}/synapse",
                     "PULUMI_SECRETS_PROVIDER": f"awskms://alias/{p}-pulumi?region={region}",
                     "SYNAPSEFORMATION_REQUIRE_TOKEN": "1",
@@ -404,7 +408,9 @@ class Executors:
                 sync=self.sync.arn,
                 finalize=self.finalize.arn,
                 bucket=results_bucket.bucket,
-            ).apply(lambda a: json.dumps(intake_definition(a, sync, intake_projects))),
+            ).apply(
+                lambda a: json.dumps(intake_definition(a, sync, intake_projects, ctx.localstack))
+            ),
             # Every event, for the dashboard's stage timings; never a state's input or output
             logging_configuration=logging(sm_logs[intake_name]),
             tags=ctx.tags,
@@ -459,7 +465,8 @@ class Executors:
             if executor_id in registered and kind in sm_arns
         }
         invoke_env = {
-            "SYNAPSE_ENDPOINT": synapse["endpoint"],
+            "SYNAPSE_ENDPOINT": synapse_api,
+            **issuer_env,
             "SECRET_PREFIX": self.secret_prefix,
             "EXECUTORS": pulumi.Output.json_dumps(fronted),
         }
@@ -535,7 +542,8 @@ class Executors:
                 memory=256,
                 reserved=FRONT_DOOR_CONCURRENCY,
                 environment={
-                    "SYNAPSE_ENDPOINT": synapse["endpoint"],
+                    "SYNAPSE_ENDPOINT": synapse_api,
+                    **issuer_env,
                     "EXECUTORS": json.dumps({"cirro-qc-stub": client("cirro-qc-stub")}),
                 },
                 statements=[read_client_secret(["cirro-qc-stub"])],
@@ -706,6 +714,11 @@ class Executors:
         )
 
 
+def issuer(endpoint: str) -> str:
+    """The iss of every run token a Synapse stack signs: its public OAuth server's URL."""
+    return f"{endpoint}/auth/v1"
+
+
 def _public_url(label: str, fn: aws.lambda_.Function) -> aws.lambda_.FunctionUrl:
     """A function URL anyone may call: the subject token in each call's body authenticates it."""
     url = aws.lambda_.FunctionUrl(f"{label}-url", function_name=fn.name, authorization_type="NONE")
@@ -727,6 +740,47 @@ def _public_url(label: str, fn: aws.lambda_.Function) -> aws.lambda_.FunctionUrl
     return url
 
 
+def _tolerated_failures(percentage: int, localstack: bool) -> dict:
+    # LocalStack rejects 0, the Distributed Map's default, written out
+    return {} if localstack and not percentage else {"ToleratedFailurePercentage": percentage}
+
+
+def _result_writer(bucket: str, localstack: bool) -> dict:
+    # LocalStack writes a ResultWriter's manifest but none of its results: there the Map's results
+    # stay in the state, for Finalize
+    if localstack:
+        return {}
+    return {
+        "ResultWriter": {
+            "Resource": "arn:aws:states:::s3:putObject",
+            "Parameters": {"Bucket": bucket, "Prefix.$": "$.mapResultsPrefix"},
+        }
+    }
+
+
+def _batches(files_per_batch: int, batch_input: dict) -> dict:
+    """
+    What each Sync invocation receives: {"BatchInput", "Items"}. One file per invocation is an
+    ItemSelector, which LocalStack also runs; more are an ItemBatcher, which it does not.
+    """
+    if files_per_batch == 1:
+        return {
+            "ItemSelector": {
+                "BatchInput": batch_input,
+                "Items.$": "States.Array($$.Map.Item.Value)",
+            }
+        }
+    # Step Functions splits a batch whose items would pass the Map's 256 KiB input to one
+    # invocation
+    return {
+        "ItemBatcher": {
+            "MaxItemsPerBatch": files_per_batch,
+            "MaxInputBytesPerBatch": 200_000,
+            "BatchInput": batch_input,
+        }
+    }
+
+
 def _task(resource: str, **extra) -> dict:
     return {"Type": "Task", "Resource": resource, **extra}
 
@@ -743,11 +797,12 @@ def _run_payload(projects: dict) -> dict:
     }
 
 
-def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
+def intake_definition(arns: dict, sync: dict, projects: dict, localstack: bool = False) -> dict:
     """
     The rapid-intake state machine's definition. arns: the prepare, resolve, sync and finalize
     functions' ARNs, and bucket, the results bucket's name. projects: by bucket, the
-    contributorId, notify and dataManagerId of its runs.
+    contributorId, notify and dataManagerId of its runs. localstack: the definition LocalStack
+    4.14 runs.
     """
     batch_input = {
         k + ".$": v
@@ -806,23 +861,14 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
                 "Next": "Finalize",
                 "Catch": caught,
                 "MaxConcurrency": sync["max_concurrency"],
-                "ToleratedFailurePercentage": sync["tolerated_failure_percentage"],
+                **_tolerated_failures(sync["tolerated_failure_percentage"], localstack),
                 "ItemReader": {
                     "Resource": "arn:aws:states:::s3:getObject",
                     "ReaderConfig": {"InputType": "JSON"},
                     "Parameters": {"Bucket": bucket, "Key.$": "$.itemsKey"},
                 },
-                # Step Functions splits a batch whose items would pass the Map's 256 KiB input to
-                # one invocation
-                "ItemBatcher": {
-                    "MaxItemsPerBatch": sync["files_per_batch"],
-                    "MaxInputBytesPerBatch": 200_000,
-                    "BatchInput": batch_input,
-                },
-                "ResultWriter": {
-                    "Resource": "arn:aws:states:::s3:putObject",
-                    "Parameters": {"Bucket": bucket, "Prefix.$": "$.mapResultsPrefix"},
-                },
+                **_batches(sync["files_per_batch"], batch_input),
+                **_result_writer(bucket, localstack),
                 "ItemProcessor": {
                     "ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "STANDARD"},
                     "StartAt": "SyncFile",

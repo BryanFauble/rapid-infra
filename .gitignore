@@ -177,3 +177,8 @@ infra/.build/
 # The poc stack's settings, which infra/bootstrap.sh's commands make: its key ARN and encrypted
 # secrets stay out of this public repo
 infra/Pulumi.poc.yaml
+
+# The local environment, written by tools/local_stack.py for this machine (docs/develop/local.md)
+config/aws/local.yaml
+config/synapse/local.yaml
+.local/

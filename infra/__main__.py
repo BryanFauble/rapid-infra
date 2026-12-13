@@ -109,6 +109,7 @@ ctx = Context(
     telemetry=config.get("TELEMETRY") or {},
     alarm_topic=alarm_topic,
     errors_per_5_minutes=(config.get("LAMBDA_ERROR_ALARMS") or {}).get("errors_per_5_minutes", 1),
+    localstack=stack_config.get_bool("localstack") or False,
 )
 
 # -------------------
