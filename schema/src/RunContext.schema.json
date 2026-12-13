@@ -196,7 +196,7 @@
     },
     "traceparent": {
       "title": "Trace parent",
-      "description": "The W3C traceparent of Prepare's span, a child of Invoke's (the run's root), so that each later state's span is its child; empty when tracing is off.",
+      "description": "The W3C traceparent of Prepare's span, a child of Invoke's, itself the child of the span in the traceparent header Synapse invoked the run with, so that each later state's span is its child. With tracing off, Synapse's traceparent as it came, or empty without one.",
       "type": "string"
     }
   },

@@ -8,13 +8,16 @@ handler: Synapse's launch, POSTed to the function URL: {"subjectToken", "input"}
     token's synapse_task_id and synapse_run_id, and exchanges it. Then, within the invocation,
     it reads the run context, which must name the run whose output it checks (inputTaskId,
     inputRunId), reports its progress, and completes the run SUCCEEDED. The tokens stay in this
-    process's memory: no secret, no state machine.
+    process's memory: no secret, no state machine. Its span is the child of the span in Synapse's
+    traceparent header, as Invoke's is, and its calls to Synapse carry the run's trace.
 """
 
 import invoke
 import task_run
+import telemetry
 
 
+@telemetry.traced("cirro-qc-stub")
 def handler(event, _context):
     return invoke.accept(event, _check, ids_in_body=False)
 

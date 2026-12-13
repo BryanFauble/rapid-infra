@@ -8,10 +8,21 @@ from types import SimpleNamespace
 import jwt
 import pytest
 from botocore.exceptions import ClientError
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 import invoke
 import task_run
-from tests.unit.fakes import ACCESS_TOKEN, ISSUER, REFRESH_TOKEN, Signer, SynapseServer
+import telemetry
+from tests.unit.fakes import (
+    ACCESS_TOKEN,
+    ISSUER,
+    REFRESH_TOKEN,
+    Signer,
+    SynapseServer,
+    traceparents,
+)
 
 INTAKE_CLIENT, APPLY_CLIENT, CLIENT_SECRET = "100001", "100002", "the-client-secret"
 STATE_MACHINES = {
@@ -406,9 +417,61 @@ def test_handler_fetches_synapses_keys_once_per_container(aws, synapse):
     assert len(synapse.jwks_fetches) == 1
 
 
-def _stopped(name=f"{RUN_ID}-0a1b2c3d", status="SUCCEEDED", machine="intake"):
+def test_handler_continues_synapses_trace_in_the_execution_and_every_call_to_synapse(aws, synapse):
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    event = {**_invocation(), "headers": {"traceparent": traceparent}}
+
+    # call under test
+    status, _ = _answer(invoke.handler(event, None))
+
+    _, execution = aws.calls[1]
+    assert status == 202
+    # Tracing is off: Synapse's traceparent goes on as it came
+    assert json.loads(execution["input"])["traceparent"] == traceparent
+    # The exchange and the run context's read
+    assert [traceparents(r) for r in synapse.requests] == [[traceparent]] * 2
+
+
+def test_handler_with_a_malformed_traceparent_header_starts_the_run_without_one(aws, synapse):
+    event = {**_invocation(), "headers": {"traceparent": "00-garbage-01"}}
+
+    # call under test
+    status, _ = _answer(invoke.handler(event, None))
+
+    _, execution = aws.calls[1]
+    assert (status, json.loads(execution["input"])["traceparent"]) == (202, "")
+    assert [traceparents(r) for r in synapse.requests] == [[]] * 2
+
+
+def test_handler_with_tracing_on_names_invokes_span_under_synapses_trace(aws, synapse, monkeypatch):
+    exporter, provider = InMemorySpanExporter(), TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(telemetry, "tracer", provider.get_tracer("test"))
+    synapse_trace, synapse_span = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+    event = {**_invocation(), "headers": {"traceparent": f"00-{synapse_trace}-{synapse_span}-01"}}
+
+    # call under test
+    invoke.handler(event, None)
+
+    [span] = [s for s in exporter.get_finished_spans() if s.name == "invoke"]
+    assert format(span.context.trace_id, "032x") == synapse_trace
+    assert format(span.parent.span_id, "016x") == synapse_span
+    # The execution's input names Invoke's span, the parent of Prepare's
+    _, execution = aws.calls[1]
+    invoke_span = format(span.context.span_id, "016x")
+    assert json.loads(execution["input"])["traceparent"] == f"00-{synapse_trace}-{invoke_span}-01"
+    # The exchange and the run context's read, in Synapse's trace
+    assert [traceparents(r)[0].split("-")[1] for r in synapse.requests] == [synapse_trace] * 2
+
+
+def _stopped(name=f"{RUN_ID}-0a1b2c3d", status="SUCCEEDED", machine="intake", traceparent=""):
     """EventBridge's event for a stopped execution of the state machine."""
-    run = {"taskId": TASK_ID, "taskRunId": RUN_ID, "tokenRef": SECRET_ARN, "traceparent": ""}
+    run = {
+        "taskId": TASK_ID,
+        "taskRunId": RUN_ID,
+        "tokenRef": SECRET_ARN,
+        "traceparent": traceparent,
+    }
     return {
         "detail": {
             "name": name,
@@ -439,6 +502,18 @@ def test_cleanup_completes_the_run_failed_then_deletes_its_secret(aws, synapse, 
         ("delete_secret", {"SecretId": run_secret, "ForceDeleteWithoutRecovery": True})
     ]
     assert '"event": "secret_deleted"' in caplog.text
+
+
+def test_cleanup_completes_the_run_in_its_trace(aws, synapse, run_secret):
+    # Invoke's traceparent, in the execution's input
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
+    # call under test
+    invoke.cleanup(_stopped(status="TIMED_OUT", traceparent=traceparent), None)
+
+    # Tracing is off: the completion carries Invoke's traceparent as the execution had it
+    [completion] = synapse.requests
+    assert traceparents(completion) == [traceparent]
 
 
 def test_cleanup_of_an_apply_run_deletes_the_secret_under_its_executor(aws, synapse):

@@ -4,8 +4,8 @@ source, copied into each Lambda bundle by infra/executor.py and into the apply i
 telemetry.py is. Plain urllib, since the Invoke bundle has no synapseclient.
 
 tokens() reads the run's tokens from its secret (tokenRef). synapse() is a call to Synapse's
-API with the run's access token (T2); status() reports the run's progress and complete() its
-outcome.
+API with the run's access token (T2) and the current span's traceparent; status() reports the
+run's progress and complete() its outcome.
 
 No function here logs or records a token, and no error it raises carries one.
 """
@@ -53,13 +53,17 @@ def path(task_id, run_id) -> str:
 
 
 def synapse(access_token: str, method: str, api_path: str, body: dict | None = None) -> dict:
-    """A Synapse API call (/repo/v1) as the run's user; SynapseError for an error answer."""
+    """
+    A Synapse API call (/repo/v1) as the run's user, in the run's trace; SynapseError for an error
+    answer.
+    """
     request = urllib.request.Request(
         f"{SYNAPSE}/repo/v1{api_path}",
         method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"},
     )
+    telemetry.add_traceparent(request.headers)
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             return json.load(response)

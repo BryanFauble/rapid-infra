@@ -13,7 +13,7 @@ Everything else stays in the stack's AWS account, in CloudWatch and the [results
 | The run's files | [results bucket](../reference/glossary.md#results-bucket), [`runs/<runId>/`](run.md) | the receipt, the items to register, each [Map batch](../reference/glossary.md#map-batch)'s results and [`outcome.json`](../reference/glossary.md#outcome) |
 | Log lines | CloudWatch Logs, one group per function and one per [state machine](run.md), each kept 365 days | one JSON line per event of the executors' own, each naming the run by its [`runId`](../reference/glossary.md#run-id) |
 | Run metrics | CloudWatch metrics, namespace `<PROJECT_NAME>-<env>/Intake` | runs by outcome, files by status, durations and failed Map batches |
-| Traces | CloudWatch, the [`aws/spans`](#a-setting-of-the-whole-account) log group | one trace per run, with a span per stage, per file and per AWS or Synapse call |
+| Traces | CloudWatch, the [`aws/spans`](#a-setting-of-the-whole-account) log group | one trace per run, [Synapse's](#one-trace-per-run), with a span per stage, per file and per AWS or Synapse call |
 | Alarms | CloudWatch alarms, through an [SNS topic](#alarms) | an email to [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) for each failed run and each failing function or queue |
 
 [`outcome.json`](../reference/glossary.md#outcome) holds more than the report, such as a failed file's error type and message (at most 500 characters) and what the run published.
@@ -50,9 +50,23 @@ The run and batch IDs are on the [`run_finalized`](https://github.com/Sage-Bione
 
 ## One trace per run
 
-With [`TELEMETRY.enabled`](../reference/schemas.md#telemetry.enabled), every executor function but the [run explorer](#the-dashboard) sends [OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) spans.
-[Invoke](run.md#what-starts-a-run)'s span is the root of the run's trace, and its [`traceparent`](../reference/schemas.md#runcontext.traceparent) travels in the execution's input and the [run context](../reference/glossary.md#run-context) to every stage and into each [Map batch](../reference/glossary.md#map-batch), so a run of thousands of files is still one trace.
+With [`TELEMETRY.enabled`](../reference/schemas.md#telemetry.enabled), every executor function but the [run explorer](#the-dashboard) sends [OpenTelemetry](https://opentelemetry.io/docs/concepts/signals/traces/) spans, the [cirro-qc-stub](run.md#the-next-task)'s included.
+
+A run's trace is Synapse's.
+Synapse invokes the executor with a [W3C `traceparent`](https://www.w3.org/TR/trace-context/#traceparent-header) header, and [Invoke](run.md#what-starts-a-run)'s span is the child of the span that it names.
+Synapse records that trace context on the run, its `traceparent`, but exports no spans, so Invoke's span is the first of the run's trace in [`aws/spans`](#a-setting-of-the-whole-account), and the trace ID is the one in the run's `traceparent` in Synapse.
+An invocation without a `traceparent` header, or with a malformed one, is still accepted, and its run gets a trace of its own, rooted at Invoke's span.
+
+Invoke's [`traceparent`](../reference/schemas.md#runcontext.traceparent) travels in the execution's input and the [run context](../reference/glossary.md#run-context) to every stage and into each [Map batch](../reference/glossary.md#map-batch), so a run of thousands of files is still one trace.
+[Cleanup](run.md#cleanup) reads it from the stopped execution's input, so a run it completes is in the same trace.
 Each span started in a stage carries the run's [`rapid.run.id`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py).
+
+- **Every call through `task_run` or the exchange carries the trace.**
+  The token exchange, each read of the run, each status and each completion send the current span's `traceparent` ([`task_run.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/task_run.py)), and so does every synapseclient call while tracing is on.
+  Two kinds of call are outside it: Invoke's fetch of Synapse's signing keys, and the calls to Synapse that the apply executor's synapseformation provider makes from Pulumi's own process.
+- **RAPID keeps its spans whatever Synapse samples.** Every function samples every span (`OTEL_TRACES_SAMPLER=always_on`, [`infra/functions.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/functions.py)), so a `traceparent` whose flags say that Synapse's span was not sampled drops none of the run's.
+- **With tracing off, the trace still travels.**
+  No span is sent, and Synapse's `traceparent` goes on unchanged to every stage and to each call through [`task_run.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/task_run.py) or the exchange.
 
 The spans go as [OTLP](https://opentelemetry.io/docs/specs/otlp/) over HTTP to the region's X-Ray endpoint, signed with each function's own role, and X-Ray stores them in the [`aws/spans`](#a-setting-of-the-whole-account) log group.
 Nothing leaves the account, and no collector or agent runs beside the functions.

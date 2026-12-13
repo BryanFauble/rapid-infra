@@ -166,6 +166,9 @@ def function(
             OTEL_SERVICE_NAME=f"{ctx.prefix}-{stage}",
             OTEL_RESOURCE_ATTRIBUTES=f"deployment.environment={ctx.environment}",
             TELEMETRY_REDACT=",".join(ctx.telemetry.get("redact_attributes") or []),
+            # Every span, whatever Synapse's traceparent says: the default sampler follows the
+            # parent, and drops every span of a run whose traceparent's flags are 00
+            OTEL_TRACES_SAMPLER="always_on",
         )
         # The OTLP traces endpoint authorizes each request as PutTraceSegments, which has no
         # resource type

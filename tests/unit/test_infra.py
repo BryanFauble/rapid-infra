@@ -211,6 +211,27 @@ def test_every_log_group_is_kept_365_days_and_every_function_logs_to_one(resourc
         assert fn.inputs["loggingConfig"]["logGroup"] in groups, fn.name
 
 
+def test_every_traced_function_keeps_every_span_whatever_synapse_sampled(resources):
+    traced = {
+        fn.name: fn.inputs["environment"]["variables"]
+        for fn in resources["aws:lambda/function:Function"]
+        if "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+        in fn.inputs.get("environment", {}).get("variables", {})
+    }
+    # poc's TELEMETRY.enabled: every function but the run explorer
+    assert set(traced) == {
+        "prepare",
+        "resolve-storage",
+        "sync",
+        "finalize",
+        "apply",
+        "invoke",
+        "cleanup",
+        "cirro-qc-stub",
+    }
+    assert {env["OTEL_TRACES_SAMPLER"] for env in traced.values()} == {"always_on"}
+
+
 def _for_bucket(resources, type_, bucket):
     return [r for r in resources[type_] if r.inputs.get("bucket") == bucket]
 

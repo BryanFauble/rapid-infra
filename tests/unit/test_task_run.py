@@ -1,12 +1,16 @@
+import io
 import json
 import logging
 import urllib.error
 import urllib.request
+import urllib.response
 
 import pytest
+from opentelemetry.instrumentation.urllib import URLLibInstrumentor
+from opentelemetry.sdk.trace import TracerProvider
 
 import task_run
-from tests.unit.fakes import ACCESS_TOKEN, SynapseServer
+from tests.unit.fakes import ACCESS_TOKEN, SynapseServer, traceparents
 
 TASK_ID, RUN_ID = 42, 7
 RUN = "/curation/task/42/run/7"
@@ -68,3 +72,43 @@ def test_status_that_fails_is_logged_and_the_run_goes_on(synapse, caplog):
         "error": f"SynapseError: Synapse answered 401 to PUT {RUN}/status",
     }
     assert synapse.statuses == []
+
+
+def test_a_call_to_synapse_carries_one_traceparent_when_urllib_is_traced_too(monkeypatch):
+    # synapseclient's tracing instruments urllib (telemetry._instrument), whose instrumentor adds
+    # its own client span's traceparent to the same request
+    sent = []
+
+    class Synapse(urllib.request.BaseHandler):
+        handler_order = 100  # before urllib's own HTTPSHandler
+
+        def https_open(self, request):
+            sent.append(request)
+            response = urllib.response.addinfourl(io.BytesIO(b"{}"), {}, request.full_url, 200)
+            response.msg = "OK"
+            return response
+
+    monkeypatch.setattr(urllib.request, "_opener", urllib.request.build_opener(Synapse))
+    provider = TracerProvider()
+    instrumentor = URLLibInstrumentor()
+    instrumentor.instrument(tracer_provider=provider)
+    try:
+        with provider.get_tracer("test").start_as_current_span("finalize") as span:
+            # call under test
+            task_run.synapse(ACCESS_TOKEN, "GET", RUN)
+    finally:
+        instrumentor.uninstrument()
+
+    (request,) = sent
+    [traceparent] = traceparents(request)
+    assert traceparent.split("-")[1] == format(span.context.trace_id, "032x")
+
+
+def test_a_call_to_synapse_outside_any_trace_carries_no_traceparent(synapse):
+    synapse.contexts[RUN] = {"run": {"runId": RUN_ID}}
+
+    # call under test
+    task_run.synapse(ACCESS_TOKEN, "GET", RUN)
+
+    (request,) = synapse.requests
+    assert traceparents(request) == []

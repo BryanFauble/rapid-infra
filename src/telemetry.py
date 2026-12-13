@@ -12,10 +12,17 @@ Telemetry never fails a run: an error is logged, and tracing stays off. A failed
 flush that did not finish, is logged as a span_export_failed warning.
 
 traced(name) runs a Lambda handler in its stage span, the child of the span in its event's
-traceparent; traceparent() returns the current span's, for the next state's input. A run is one
-trace, rooted at Invoke's span: Prepare's span is its child, and every later state's span (each
-Map batch's too) is a child of Prepare's. Every span started in a stage span gets its rapid.run.id
-(RunIdProcessor), so that each of a run's spans can be found by the run's ID.
+traceparent; traceparent() returns the current span's, for the next state's input, and
+add_traceparent() adds it to each call through task_run or the exchange (task_run.synapse,
+invoke.exchange). A run is one trace, Synapse's: Invoke's span is the child of the span in the
+traceparent header Synapse invokes it with (a new trace's root when the header is absent or
+malformed), Prepare's span is Invoke's child, every later state's span (each Map batch's too) is
+a child of Prepare's, and Cleanup's a child of Invoke's. Every span is sampled
+(OTEL_TRACES_SAMPLER=always_on, infra/functions.py), whatever the flags of Synapse's traceparent.
+With tracing off no span is made, and the current span is the handler's parent, so Synapse's
+traceparent still reaches every state and every call through task_run or the exchange. Every
+span started in a stage span gets its rapid.run.id (RunIdProcessor), so that each of a run's
+spans can be found by the run's ID.
 
 Importing this module removes every query string (a presigned URL's signature) from httpx's
 line per HTTP request, `HTTP Request: <method> <url> "HTTP/1.1 <code> <reason>"`, which
@@ -225,10 +232,11 @@ def traced(name: str):
     """
     Decorates a Lambda handler to run in the stage span `name`: the child of the span in the
     event's traceparent (a Map batch's is in its BatchInput, a run's first state's in the
-    executor's invocation, which Invoke started the trace of), else a new trace's root. The span
-    records the run's IDs from the event, the Lambda request ID (on every log line of the
-    invocation), whether it is the process's first invocation, and any error. Spans are flushed
-    before the handler returns or raises.
+    executor's invocation, a stopped execution's in its input, and a function URL's in the
+    headers Synapse sent), else a new trace's root: an absent or malformed traceparent is never
+    an error. The span records the run's IDs from the event, the Lambda request ID (on every log
+    line of the invocation), whether it is the process's first invocation, and any error. Spans
+    are flushed before the handler returns or raises.
 
     Tracing on or off, an error is logged as a stage_failed line, and a stage_timeout line with
     in_flight is logged TIMEOUT_WARNING_SECONDS before the Lambda times out: each names the
@@ -250,9 +258,8 @@ def traced(name: str):
                 timer.daemon = True
                 timer.start()
             try:
-                parent = carrier if "traceparent" in carrier else event.get("invocation") or {}
                 with tracer.start_as_current_span(
-                    name, context=_propagator.extract(parent), kind=SpanKind.SERVER
+                    name, context=_propagator.extract(_parent(event, carrier)), kind=SpanKind.SERVER
                 ) as span:
                     span.set_attributes(
                         {
@@ -281,6 +288,23 @@ def traced(name: str):
     return decorate
 
 
+def _parent(event: dict, carrier: dict) -> dict:
+    """
+    What holds the handler's parent traceparent: carrier, the invocation, a stopped execution's
+    input (EventBridge's event, for Cleanup), or the headers.
+    """
+    if "traceparent" in carrier:
+        return carrier
+    if event.get("invocation"):
+        return event["invocation"]
+    detail = event.get("detail")
+    if isinstance(detail, dict) and detail.get("input"):
+        # Invoke's input to the execution, which names Invoke's span
+        return json.loads(detail["input"])
+    # Header names are case-insensitive, and the propagator reads "traceparent"
+    return {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+
+
 def error_text(error: Exception) -> str:
     """
     An error's type and message, for a log line: at most 500 characters, every URL's query string
@@ -299,10 +323,23 @@ def _log_export_failed(**fields) -> None:
 
 
 def traceparent() -> str:
-    """The current span's W3C traceparent, for the next state's input; "" when tracing is off."""
+    """
+    The current span's W3C traceparent, for the next state's input. With tracing off, the
+    handler's parent's (the no-op tracer's span is its parent's), and "" when it has none.
+    """
     carrier = {}
-    _propagator.inject(carrier)
+    add_traceparent(carrier)
     return carrier.get("traceparent", "")
+
+
+def add_traceparent(headers) -> None:
+    """
+    Add the current span's traceparent, as traceparent() gives it, to a request's headers, under
+    the lower-case key that the urllib instrumentor (on with synapseclient's tracing) writes its
+    own to, so the request holds one: urllib.request.Request's constructor would capitalize the
+    key, and keep both. Nothing is added when there is none.
+    """
+    _propagator.inject(headers)
 
 
 def status_counts(rows: list) -> dict:

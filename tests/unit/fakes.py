@@ -30,6 +30,11 @@ def client_error(code, operation):
     return ClientError({"Error": {"Code": code, "Message": code}}, operation)
 
 
+def traceparents(request) -> list:
+    """Every traceparent header of a urllib request, whatever its case."""
+    return [v for k, v in request.header_items() if k.lower() == "traceparent"]
+
+
 class FakeS3:
     """Versioned S3 objects with conditional writes, listing each key's versions newest first."""
 

@@ -462,7 +462,7 @@ The records a run writes to the [results bucket](glossary.md#results-bucket) and
 | <a id="runcontext.itemcount"></a>`itemCount` (required) | integer<br>at least 0 | **Item count.** How many files are listed for registering. |
 | <a id="runcontext.rejected"></a>`rejected` (required) | boolean | **Rejected.** Whether the batch is rejected: then no file is registered. |
 | <a id="runcontext.busy"></a>`busy` (required) | boolean | **Busy.** Whether another execution holds the batch folder's lock: then this one ends at once, as [`BatchBusy`](glossary.md#batchbusy), and does nothing else. |
-| <a id="runcontext.traceparent"></a>`traceparent` (required) | string | **Trace parent.** The [W3C traceparent](https://www.w3.org/TR/trace-context/#traceparent-header) of Prepare's span, a child of Invoke's (the run's root), so that each later state's span is its child; empty when tracing is off. |
+| <a id="runcontext.traceparent"></a>`traceparent` (required) | string | **Trace parent.** The [W3C traceparent](https://www.w3.org/TR/trace-context/#traceparent-header) of Prepare's span, a child of Invoke's, itself the child of the span in the traceparent header Synapse invoked the run with, so that each later state's span is its child. |
 
 ??? note "Details"
 
@@ -471,6 +471,9 @@ The records a run writes to the [results bucket](glossary.md#results-bucket) and
 
     [`annotationKeys`](#runcontext.annotationkeys)
     :   [Sync](../how-it-works/run.md#syncfiles) compares and replaces only these keys, the keys under `ext.` and the run's own attribution annotations.
+
+    [`traceparent`](#runcontext.traceparent)
+    :   With tracing off, Synapse's traceparent as it came, or empty without one.
 
 ### RunOutcome
 

@@ -6,7 +6,7 @@ import pytest
 
 import cirro_stub
 import invoke
-from tests.unit.fakes import ACCESS_TOKEN, REFRESH_TOKEN, Signer, SynapseServer
+from tests.unit.fakes import ACCESS_TOKEN, REFRESH_TOKEN, Signer, SynapseServer, traceparents
 from tests.unit.test_invoke import jwks_client
 
 CLIENT, CLIENT_SECRET = "100003", "the-stubs-client-secret"
@@ -80,6 +80,18 @@ def test_handler_exchanges_reads_the_run_reports_progress_then_completes_it(syna
     # The tokens stay in memory: the only secret read is the client's, and none is logged
     assert synapse.secret_reads == ["rapid-dev/executor/cirro-qc-stub"]
     assert ACCESS_TOKEN not in caplog.text and REFRESH_TOKEN not in caplog.text
+
+
+def test_handler_reports_and_completes_the_run_in_synapses_trace(synapse):
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    event = {**_launch(), "headers": {"traceparent": traceparent}}
+
+    # call under test
+    cirro_stub.handler(event, None)
+
+    # Tracing is off: the exchange, the run's read, its status and its completion each carry
+    # Synapse's traceparent as it came
+    assert [traceparents(r) for r in synapse.requests] == [[traceparent]] * 4
 
 
 def test_handler_with_a_task_that_names_no_input_run_completes_it_failed(synapse):

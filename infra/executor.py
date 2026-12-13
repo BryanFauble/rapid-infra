@@ -537,7 +537,7 @@ class Executors:
                 "cirro-qc-stub",
                 handler="cirro_stub.handler",
                 code=invoke_code,
-                stage=None,
+                stage="cirro-qc-stub",
                 timeout=30,
                 memory=256,
                 reserved=FRONT_DOOR_CONCURRENCY,

@@ -24,14 +24,19 @@ handler: Synapse's invocation of a task run, POSTed to the function URL (auth NO
        secret is deleted.
     A run whose steps 2 to 4 fail is completed FAILED, so it does not stay RUNNING.
 
-    Invoke starts the run's trace: Prepare's span is a child of its span, and every later state's
-    span a child of Prepare's.
+    Invoke's span is the child of the span in Synapse's traceparent header (a new trace's root
+    without a valid one), Prepare's span a child of Invoke's, and every later state's span a child
+    of Prepare's. With tracing off, Synapse's traceparent goes on unchanged, to the execution's
+    input. The exchange and every call through task_run carry the current span's traceparent;
+    the fetch of Synapse's signing keys (PyJWKClient's own request) carries none.
 
 cleanup: an executor execution stopped (EventBridge, any status) → its run completed FAILED, which
     Synapse answers with 401 when the run was completed already (that revoked its tokens), then
     its secret deleted at once, without recovery, so the name is never reserved and no token
     outlives its run. The secret is the one Invoke names for the executor of the execution's
-    state machine (EXECUTORS). A secret already gone is fine. Logs secret_deleted.
+    state machine (EXECUTORS). A secret already gone is fine. Logs secret_deleted. Its span is a
+    child of Invoke's, whose traceparent is in the execution's input, so the completion is in the
+    run's trace.
 
 No function here logs or records a token, and no error it raises carries one.
 """
@@ -213,6 +218,7 @@ def exchange(executor_id: str, subject_token: str) -> dict:
             "Content-Type": "application/x-www-form-urlencoded",
         },
     )
+    telemetry.add_traceparent(request.headers)
     try:
         with urllib.request.urlopen(request, timeout=task_run.TIMEOUT) as response:
             tokens = json.load(response)

@@ -433,3 +433,99 @@ def test_a_stage_about_to_time_out_logs_what_it_is_working_on(off, caplog, monke
     )
     # The second invocation's line does not name the first's file
     assert caplog.messages[:2] == [f'{timeout}, "key": "src-01/fx-01/a.csv"}}', f"{timeout}}}"]
+
+
+# Synapse's span: the parent of Invoke's, from the traceparent header Synapse invokes with
+SYNAPSE_TRACE, SYNAPSE_SPAN = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+SYNAPSE_TRACEPARENT = f"00-{SYNAPSE_TRACE}-{SYNAPSE_SPAN}-01"
+
+
+def _url_event(headers: dict) -> dict:
+    """A function URL's event for Synapse's POST of an invocation, with these headers."""
+    return {"headers": {"content-type": "application/json", **headers}, "body": "{}"}
+
+
+@pytest.mark.parametrize("name", ["traceparent", "Traceparent"])
+def test_a_function_urls_traceparent_header_makes_the_stage_span_synapses_child(spans, name):
+    @telemetry.traced("invoke")
+    def invoke(event, context):
+        return telemetry.traceparent()
+
+    # call under test
+    passed_on = invoke(_url_event({name: SYNAPSE_TRACEPARENT}), LambdaContext())
+
+    (span,) = spans.get_finished_spans()
+    assert format(span.context.trace_id, "032x") == SYNAPSE_TRACE
+    assert format(span.parent.span_id, "016x") == SYNAPSE_SPAN and span.parent.is_remote
+    assert passed_on == f"00-{SYNAPSE_TRACE}-{format(span.context.span_id, '016x')}-01"
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "",
+        "garbage",
+        f"00-{'0' * 32}-{SYNAPSE_SPAN}-01",
+        f"ff-{SYNAPSE_TRACE}-{SYNAPSE_SPAN}-01",
+    ],
+    ids=["empty", "garbage", "all-zero trace ID", "version ff"],
+)
+def test_a_malformed_traceparent_header_starts_a_trace_and_the_handler_runs(spans, header):
+    @telemetry.traced("invoke")
+    def invoke(event, context):
+        return "accepted"
+
+    # call under test
+    assert invoke(_url_event({"traceparent": header}), LambdaContext()) == "accepted"
+
+    (span,) = spans.get_finished_spans()
+    assert span.parent is None
+    assert format(span.context.trace_id, "032x") != SYNAPSE_TRACE
+
+
+def test_with_tracing_off_the_traceparent_passed_on_is_synapses(off):
+    @telemetry.traced("invoke")
+    def invoke(event, context):
+        return telemetry.traceparent()
+
+    # call under test
+    passed_on = invoke(_url_event({"traceparent": SYNAPSE_TRACEPARENT}), LambdaContext())
+
+    assert passed_on == SYNAPSE_TRACEPARENT
+
+
+@pytest.mark.parametrize(
+    "sampler, sampled",
+    [("always_on", True), (None, False)],
+    ids=["always_on keeps them", "the SDK default drops them"],
+)
+def test_the_stacks_sampler_keeps_the_spans_of_a_run_synapse_did_not_sample(
+    on, monkeypatch, sampler, sampled
+):
+    # infra/functions.py sets always_on; the SDK's default follows the parent's flags
+    if sampler:
+        monkeypatch.setenv("OTEL_TRACES_SAMPLER", sampler)
+    else:
+        monkeypatch.delenv("OTEL_TRACES_SAMPLER", raising=False)
+    exports = []
+
+    def send(adapter, request, **kwargs):
+        exports.append(request)
+        response = requests.Response()
+        response.status_code = 200
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    telemetry.setup("invoke")
+    monkeypatch.setattr(telemetry, "tracer", telemetry._provider.get_tracer("test"))
+
+    @telemetry.traced("invoke")
+    def invoke(event, context):
+        return telemetry.trace.get_current_span().get_span_context().trace_flags.sampled
+
+    # call under test
+    result = invoke(_url_event({"traceparent": SYNAPSE_TRACEPARENT[:-2] + "00"}), LambdaContext())
+
+    assert result is sampled
+    assert len(exports) == int(sampled)
+    telemetry._provider.shutdown()

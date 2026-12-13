@@ -42,8 +42,9 @@ the folder; the sidecar itself is only in Synapse.
 A rejected batch is an outcome, not an error. The project, the bucket and the IDs come from the
 Upload Task, never from the sidecar or the invocation's body.
 
-The handler's span is a child of Invoke's, the root of the run's trace (telemetry.py), and
-traceparent names it, so that each later state's span is its child.
+The handler's span is a child of Invoke's, itself the child of Synapse's span in the run's trace
+(telemetry.py), and traceparent names it, so that each later state's span is its child. With
+tracing off, traceparent is the one Invoke passed on: Synapse's.
 """
 
 import hashlib
