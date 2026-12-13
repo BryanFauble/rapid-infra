@@ -1,0 +1,66 @@
+# Reusable: deploy one environment's AWS resources (infra/, one Pulumi stack per environment) to
+# its AWS account. No Synapse credential is in CI: each project's Synapse resources are the apply
+# executor's, run as the project's data manager (docs/how-it-works/index.md). It deploys nothing
+# until the repository variable PULUMI_DEPLOY_ENABLED is true (docs/develop/deploy.md)
+name: aws-deploy
+
+on:
+  workflow_call:
+    inputs:
+      aws-region:
+        type: string
+        default: us-east-1
+      role-to-assume:
+        required: true
+        type: string
+      role-session-name:
+        required: true
+        type: string
+      role-duration-seconds:
+        type: number
+        default: 3600
+      environment:
+        required: true
+        type: string
+
+# One deploy per environment at a time
+concurrency:
+  group: ${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.PULUMI_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # The OIDC subject becomes repo:<org>/<repo>:environment:<env>, which the AWS role trusts
+    # (Sage IT's github-oidc-provider template trusts environment:*)
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.environment }}
+      # Third-party actions in a job that assumes the deploy role are pinned by commit
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+      - uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58  # v6.6.1
+        with:
+          # The CLI of the SDK in requirements.txt
+          pulumi-version: 3.280.0
+      - run: |
+          uv venv --python 3.13 infra/.venv
+          uv pip install --python infra/.venv -r requirements.txt pip
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: ${{ inputs.aws-region }}
+          role-to-assume: ${{ inputs.role-to-assume }}
+          role-session-name: ${{ inputs.role-session-name }}
+          role-duration-seconds: ${{ inputs.role-duration-seconds }}
+      # The state bucket (rapid-<env>-pulumi-state-<account>) and key are infra/bootstrap.sh's,
+      # run once per account
+      - working-directory: infra
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          pulumi login "s3://rapid-${{ inputs.environment }}-pulumi-state-$account/aws"
+          pulumi up --stack ${{ inputs.environment }} --yes --non-interactive --suppress-progress

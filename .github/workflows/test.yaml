@@ -25,4 +25,5 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      # Includes the Pulumi program's own tests (tests/unit/test_infra.py), with Pulumi's mocks
       - run: python -m pytest tests/ -v

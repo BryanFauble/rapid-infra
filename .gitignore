@@ -170,3 +170,10 @@ temp/
 
 # npm
 node_modules/
+
+# The Pulumi program's environment and Lambda bundles (infra/)
+infra/.venv/
+infra/.build/
+# The poc stack's settings, which infra/bootstrap.sh's commands make: its key ARN and encrypted
+# secrets stay out of this public repo
+infra/Pulumi.poc.yaml
