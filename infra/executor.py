@@ -151,6 +151,15 @@ class Executors:
             _files("lambda_prepare", *sorted(rddc_files.iterdir())),
         )
         sync_code = bundle("sync", SRC / "lambda_sync/requirements.txt", _files("lambda_sync"))
+        explorer_code = bundle(
+            "explorer",
+            None,
+            [
+                *sorted((SRC / "lambda_explorer").glob("*.py")),
+                ROOT / "schema/rapid-config.schema.json",
+                SRC / "web",
+            ],
+        )
         results_env = {"RESULTS_BUCKET": results_bucket.bucket}
         synapse_env = {
             "PYTHONWARNINGS": "default::DeprecationWarning",
@@ -639,6 +648,62 @@ class Executors:
             },
         )
         self.failed_rule = failed
+
+        # -------------------
+        # The dashboard's run explorer (src/lambda_explorer/), a custom widget's function.
+        # Read-only: the intake executions and their histories, runs/ in the results bucket, and
+        # Logs Insights queries of the intake's own log groups
+        # -------------------
+        groups = ctx.functions
+        run_logs = [
+            groups[label][1].name for label in ("prepare", "resolve-storage", "sync", "finalize")
+        ]
+        spans = bool(ctx.telemetry.get("enabled"))
+        queried = [*run_logs, sm_logs[intake_name].name, *(["aws/spans"] if spans else [])]
+        log_arn = f"arn:aws:logs:{region}:{account}:log-group:"
+        self.explorer = function(
+            ctx,
+            "explorer",
+            name=f"customWidget-{p}-explorer",
+            handler="explorer.handler",
+            code=explorer_code,
+            stage=None,
+            timeout=60,
+            memory=512,
+            environment={
+                "STATE_MACHINE_ARN": self.intake.arn,
+                "RESULTS_BUCKET": results_bucket.bucket,
+                "FINALIZE_LOG_GROUP": groups["finalize"][1].name,
+                "SYNC_LOG_GROUP": groups["sync"][1].name,
+                "RUN_LOG_GROUPS": pulumi.Output.all(*run_logs).apply(",".join),
+                "STATE_MACHINE_LOG_GROUP": sm_logs[intake_name].name,
+                "SPANS_LOG_GROUP": "aws/spans" if spans else "",
+                "SYNAPSE_WEB_URL": synapse["web_url"],
+            },
+            statements=[
+                {"Effect": "Allow", "Action": "s3:GetObject", "Resource": runs},
+                {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": results_arn},
+                {
+                    "Effect": "Allow",
+                    "Action": "states:ListExecutions",
+                    "Resource": f"{sm_arn}{intake_name}",
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": ["states:DescribeExecution", "states:GetExecutionHistory"],
+                    "Resource": f"{exec_arn}{intake_name}:*",
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": ["logs:StartQuery", "logs:GetQueryResults"],
+                    "Resource": [
+                        pulumi.Output.concat(log_arn, g, end) for g in queried for end in ("", ":*")
+                    ],
+                },
+                # StopQuery has no resource type: only its query's ID, which StartQuery returned
+                {"Effect": "Allow", "Action": "logs:StopQuery", "Resource": "*"},
+            ],
+        )
 
 
 def _public_url(label: str, fn: aws.lambda_.Function) -> aws.lambda_.FunctionUrl:

@@ -10,6 +10,7 @@ ROOT = Path(__file__).parents[1]
 for _dir in (
     ROOT / "src" / "lambda_prepare",
     ROOT / "src" / "lambda_sync",
+    ROOT / "src" / "lambda_explorer",
     ROOT / "src" / "lambda_invoke",
     ROOT / "src" / "lambda_apply",
     ROOT / "src",
@@ -30,6 +31,13 @@ os.environ.update(
     METRICS_NAMESPACE="rapid/Intake",
     ENVIRONMENT="dev",
     AWS_REGION="us-east-1",
+    # Read by the run explorer
+    STATE_MACHINE_ARN="arn:aws:states:us-east-1:111111111111:stateMachine:Sync",
+    FINALIZE_LOG_GROUP="finalize-logs",
+    SYNC_LOG_GROUP="sync-logs",
+    RUN_LOG_GROUPS="prepare-logs,sync-logs,finalize-logs",
+    STATE_MACHINE_LOG_GROUP="machine-logs",
+    SPANS_LOG_GROUP="aws/spans",
     # Read by the Invoke function
     SECRET_PREFIX="rapid-dev/run",
     TOKEN_KEY_ARN="arn:aws:kms:us-east-1:111111111111:key/token",

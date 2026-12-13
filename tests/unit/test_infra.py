@@ -595,6 +595,10 @@ def test_only_the_front_doors_and_sync_have_a_reserved_concurrency(resources):
 def test_no_role_may_read_a_provider_bucket_object(roles, function_roles):
     for action in ("s3:GetObject", "s3:GetObjectVersion"):
         assert _allowed_roles(roles, action, f"arn:aws:s3:::{PROVIDER}/source/data.csv") == set()
+    # While the explorer reads the results bucket's runs/
+    assert function_roles[f"customWidget-{PREFIX}-explorer"] in _allowed_roles(
+        roles, "s3:GetObject", f"arn:aws:s3:::{PREFIX}-results-{ACCOUNT}/runs/r/report.json"
+    )
 
 
 @pytest.mark.parametrize("directory", ["lambda_prepare", "lambda_sync"])
