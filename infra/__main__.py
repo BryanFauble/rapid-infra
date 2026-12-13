@@ -2,12 +2,16 @@
 rapid-infra's AWS resources: one Pulumi stack per environment (the stack's name is the
 environment's: config/aws/{env}.yaml and config/synapse/{env}.yaml), run with an AWS role, never
 with a Synapse credential. Its state is in s3://{prefix}-pulumi-state-{account}/aws
-(infra/bootstrap.sh). The Synapse half is not here.
+(infra/bootstrap.sh). The Synapse half is not here: the apply executor this stack deploys
+creates each project, acting as its data manager (docs/how-it-works/index.md).
 
 Every bucket is hardened and replicated (storage.py), every function has its 365-day log group
 and Errors alarm (functions.py), and the one queue its age alarm, as Vanta's AWS tests require.
 """
 
+import hashlib
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,16 +20,24 @@ sys.path.insert(0, str(ROOT))
 
 import pulumi  # noqa: E402
 import pulumi_aws as aws  # noqa: E402
+import pulumi_docker_build as docker_build  # noqa: E402
 
 from src import rddc_sidecar  # noqa: E402
 from src.synapse_template import compile_projects, load_template  # noqa: E402
 from src.utils import load_context_config  # noqa: E402
 
 from executor import Executors  # noqa: E402
-from functions import RDDC_TARGET, Context, policy_document  # noqa: E402
+from functions import BUILD, RDDC_TARGET, Context, policy_document  # noqa: E402
 from storage import Replication, provider_bucket, secure_bucket  # noqa: E402
 
 REPLICA_REGION = "us-west-2"
+# The synapseformation the apply image installs, built into a wheel from one commit, as
+# rddc-sidecar is pinned (src/rddc_sidecar.py). requirements-dev.txt installs the same commit.
+# ponytail: a commit of Sage-Bionetworks/synapseformation#79's branch (1.1.0, unreleased); repin to
+# the 1.1.0 release once #79 merges
+SYNAPSEFORMATION = (
+    "git+https://github.com/BryanFauble/synapseformation@905260a7ac2753c0c64eeaf99fdd2965e4b05eb3"
+)
 
 env = pulumi.get_stack()
 stack_config = pulumi.Config("rapid")
@@ -132,6 +144,65 @@ for b in buckets:
         tags=data_tags,
     )
 
+# -------------------
+# The apply executor's image: Pulumi, synapseformation and src/lambda_apply/. Built when config
+# registers the executor's client: not on a stack without ECR (local)
+# -------------------
+apply_image_uri = None
+if "rapid-infra-apply" in (config["SYNAPSE"].get("executors") or {}):
+    context_dir = BUILD / "apply-context"
+    shutil.rmtree(context_dir, ignore_errors=True)
+    shutil.copytree(
+        ROOT / "src/lambda_apply", context_dir, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    for shared in ("task_run.py", "telemetry.py"):
+        shutil.copy(ROOT / "src" / shared, context_dir)
+    subprocess.run(
+        [sys.executable, "-m", "pip", "wheel", "--quiet", "--no-deps", "-w", str(context_dir)]
+        + [SYNAPSEFORMATION],
+        check=True,
+    )
+    repository = aws.ecr.Repository(
+        "apply-repository",
+        name=f"{prefix}-apply",
+        image_tag_mutability="IMMUTABLE",
+        image_scanning_configuration={"scan_on_push": True},
+        force_delete=True,
+        tags=tags,
+    )
+    aws.ecr.LifecyclePolicy(
+        "apply-repository-lifecycle",
+        repository=repository.name,
+        policy='{"rules": [{"rulePriority": 1, "description": "Keep the last 5 images",'
+        ' "selection": {"tagStatus": "any", "countType": "imageCountMoreThan",'
+        ' "countNumber": 5}, "action": {"type": "expire"}}]}',
+    )
+    token = aws.ecr.get_authorization_token_output(registry_id=repository.registry_id)
+    # Tags are immutable: each build's is its context's hash, the wheel's by its pinned commit (a
+    # wheel's bytes hold its build time)
+    digest = hashlib.sha256(SYNAPSEFORMATION.encode())
+    for path in sorted(p for p in context_dir.iterdir() if p.suffix != ".whl"):
+        digest.update(path.name.encode() + path.read_bytes())
+    image = docker_build.Image(
+        "apply-image",
+        # Relative to infra/, where Pulumi runs the program: the same on every machine
+        context={
+            "location": str(context_dir.relative_to(Path(__file__).resolve().parent, walk_up=True))
+        },
+        platforms=["linux/amd64"],
+        push=True,
+        tags=[repository.repository_url.apply(lambda url: f"{url}:{digest.hexdigest()[:16]}")],
+        registries=[
+            {
+                "address": repository.repository_url,
+                "username": token.user_name,
+                "password": token.password,
+            }
+        ],
+    )
+    # Lambda takes <repository>@<digest>, not a tag and a digest together
+    apply_image_uri = pulumi.Output.concat(repository.repository_url, "@", image.digest)
+
 executors = Executors(
     ctx,
     sync=sync,
@@ -139,11 +210,14 @@ executors = Executors(
     projects=compile_projects(template, buckets),
     provider_buckets=providers,
     results_bucket=results_bucket,
+    state_bucket=state_bucket,
+    pulumi_key_arn=stack_config.require("pulumiKeyArn"),
+    apply_image_uri=apply_image_uri,
     rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
 )
 
 pulumi.export("invokeFunction", executors.invoke.name)
-# The endpointUrl of the rapid-intake registration
+# The endpointUrl of the rapid-intake and rapid-infra-apply registrations
 pulumi.export("invokeUrl", executors.invoke_url.function_url)
 pulumi.export("stateMachines", {k: sm.arn for k, sm in executors.state_machines.items()})
 pulumi.export("resultsBucket", results_bucket.bucket)

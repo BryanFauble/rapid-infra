@@ -1,7 +1,7 @@
 """
 The executor's half of Synapse's TaskRun contract, which every executor's functions share: one
-source, copied into each Lambda bundle by infra/executor.py, as telemetry.py is. Plain urllib,
-since the Invoke bundle has no synapseclient.
+source, copied into each Lambda bundle by infra/executor.py and into the apply image, as
+telemetry.py is. Plain urllib, since the Invoke bundle has no synapseclient.
 
 tokens() reads the run's tokens from its secret (tokenRef). synapse() is a call to Synapse's
 API with the run's access token (T2); status() reports the run's progress and complete() its

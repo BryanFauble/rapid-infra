@@ -11,6 +11,7 @@ for _dir in (
     ROOT / "src" / "lambda_prepare",
     ROOT / "src" / "lambda_sync",
     ROOT / "src" / "lambda_invoke",
+    ROOT / "src" / "lambda_apply",
     ROOT / "src",
     # The Pulumi program's modules (executor.py), which import as it runs them
     ROOT / "infra",

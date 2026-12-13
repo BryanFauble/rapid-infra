@@ -7,6 +7,7 @@ The executors (docs/how-it-works/index.md) and what they share.
         secret ({prefix}/run/<executorId>/<execution name>, the token key), and starts the state
         machine of the executor the run's task names with {taskId, taskRunId, tokenRef,
         traceparent}: never a token
+      → rapid-infra-apply state machine: Apply (container; Pulumi + synapseformation)
       → rapid-intake state machine: Prepare → ResolveStorage → SyncFiles (Distributed Map) →
         Finalize, which completes the run in Synapse
     Execution stopped (any status) → EventBridge → Cleanup function: completes the run FAILED if
@@ -62,8 +63,9 @@ THROTTLE_RETRY = {
     "MaxDelaySeconds": 120,
 }
 TERMINAL = ["SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"]
+APPLY_TIMEOUT_SECONDS = 900
 # The executors Invoke fronts, by their state machine's kind
-EXECUTOR_IDS = {"intake": "rapid-intake"}
+EXECUTOR_IDS = {"intake": "rapid-intake", "apply": "rapid-infra-apply"}
 # A function URL anyone may call runs at most this many at once, so junk requests cannot take the
 # account's concurrency; Synapse tries a throttled (429) invocation again later
 FRONT_DOOR_CONCURRENCY = 5
@@ -90,6 +92,9 @@ class Executors:
         projects: dict,
         provider_buckets: dict,
         results_bucket: aws.s3.Bucket,
+        state_bucket: str,
+        pulumi_key_arn: str,
+        apply_image_uri: pulumi.Input[str] | None,
         rddc_files: Path,
     ):
         p, region, account = ctx.prefix, ctx.region, ctx.account
@@ -149,7 +154,7 @@ class Executors:
             "SYNAPSE_ENDPOINT": synapse["endpoint"],
         }
         provider_arns = [f"arn:aws:s3:::{name}" for name in provider_buckets]
-        intake_name = f"{p}-intake"
+        intake_name, apply_name = f"{p}-intake", f"{p}-apply"
         sm_arn = f"arn:aws:states:{region}:{account}:stateMachine:"
         exec_arn = f"arn:aws:states:{region}:{account}:execution:"
 
@@ -242,20 +247,67 @@ class Executors:
         )
 
         # -------------------
+        # Apply function: Pulumi + synapseformation in a container, its Synapse stacks in
+        # s3://<state bucket>/synapse (the AWS half's are under /aws, which it cannot write)
+        # -------------------
+        self.apply = None
+        if apply_image_uri is not None:
+            state_arn = f"arn:aws:s3:::{state_bucket}"
+            self.apply = function(
+                ctx,
+                "apply",
+                image_uri=apply_image_uri,
+                architecture="x86_64",
+                stage="apply",
+                timeout=APPLY_TIMEOUT_SECONDS,
+                memory=3008,
+                environment={
+                    "ENVIRONMENT": ctx.environment,
+                    "SYNAPSE_ENDPOINT": synapse["endpoint"],
+                    "PULUMI_BACKEND_URL": f"s3://{state_bucket}/synapse",
+                    "PULUMI_SECRETS_PROVIDER": f"awskms://alias/{p}-pulumi?region={region}",
+                    "SYNAPSEFORMATION_REQUIRE_TOKEN": "1",
+                },
+                statements=[
+                    *read_token(EXECUTOR_IDS["apply"]),
+                    {
+                        "Effect": "Allow",
+                        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+                        "Resource": f"{state_arn}/synapse/*",
+                    },
+                    {
+                        "Effect": "Allow",
+                        "Action": "s3:ListBucket",
+                        "Resource": state_arn,
+                        "Condition": {"StringLike": {"s3:prefix": ["synapse/*", "synapse"]}},
+                    },
+                    {
+                        "Effect": "Allow",
+                        "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"],
+                        "Resource": pulumi_key_arn,
+                    },
+                ],
+            )
+
+        # -------------------
         # State machines
         # -------------------
         intake_projects = {
             bucket: {k: v[k] for k in ("contributorId", "notify", "dataManagerId")}
             for bucket, v in projects.items()
         }
-        sm_logs = {
-            intake_name: aws.cloudwatch.LogGroup(
-                f"{intake_name}-logs",
-                name=f"/aws/vendedlogs/states/{intake_name}",
+        apply_projects = {
+            bucket: {k: v[k] for k in ("dataManagerId", "template")}
+            for bucket, v in projects.items()
+        }
+        sm_logs = {}
+        for name in (intake_name, apply_name):
+            sm_logs[name] = aws.cloudwatch.LogGroup(
+                f"{name}-logs",
+                name=f"/aws/vendedlogs/states/{name}",
                 retention_in_days=365,
                 tags=ctx.tags,
             )
-        }
         sm_role = aws.iam.Role(
             "states-role",
             name=f"{p}-states",
@@ -267,6 +319,7 @@ class Executors:
             self.resolve,
             self.sync,
             self.finalize,
+            *([self.apply] if self.apply else []),
         ]
         states_policy = aws.iam.RolePolicy(
             "states-policy",
@@ -347,10 +400,24 @@ class Executors:
             opts=pulumi.ResourceOptions(depends_on=[states_policy]),
         )
         self.state_machines = {"intake": self.intake}
+        if self.apply:
+            self.apply_sm = aws.sfn.StateMachine(
+                "apply-sm",
+                name=apply_name,
+                role_arn=sm_role.arn,
+                type="STANDARD",
+                definition=self.apply.arn.apply(
+                    lambda arn: json.dumps(apply_definition(arn, apply_projects))
+                ),
+                logging_configuration=logging(sm_logs[apply_name]),
+                tags=ctx.tags,
+                opts=pulumi.ResourceOptions(depends_on=[states_policy]),
+            )
+            self.state_machines["apply"] = self.apply_sm
         self.state_machine_logs = sm_logs
 
         # -------------------
-        # Invoke: the intake executor's front door, and Cleanup, in one bundle
+        # Invoke: the intake and apply executors' front door, and Cleanup, in one bundle
         # -------------------
         sm_arns = {kind: sm.arn for kind, sm in self.state_machines.items()}
         registered = synapse.get("executors") or {}
@@ -647,5 +714,31 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
             },
             "Synced": {"Type": "Succeed"},
             "Failed": {"Type": "Fail", "Error": "SyncFailed", "CausePath": "$.finalize.cause"},
+        },
+    }
+
+
+def apply_definition(arn: str, projects: dict) -> dict:
+    """
+    The rapid-infra-apply state machine's definition: one Apply state, whose failure fails the run.
+    projects: by bucket, the dataManagerId and synapseformation template its runs apply.
+    """
+    return {
+        "Comment": "rapid-infra-apply: one config task run",
+        "StartAt": "Apply",
+        "TimeoutSeconds": APPLY_TIMEOUT_SECONDS + 300,
+        "States": {
+            "Apply": _task(
+                arn,
+                Parameters=_run_payload(projects),
+                ResultPath="$.apply",
+                Retry=[LAMBDA_RETRY],
+                Catch=[
+                    {"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "ApplyFailed"}
+                ],
+                Next="Applied",
+            ),
+            "Applied": {"Type": "Succeed"},
+            "ApplyFailed": {"Type": "Fail", "Error": "ApplyFailed", "CausePath": "$.error.Cause"},
         },
     }

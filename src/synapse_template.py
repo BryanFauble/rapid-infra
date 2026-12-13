@@ -5,8 +5,10 @@ $ref.BucketName.<bucket_name>, the BUCKETS entry with that bucket_name.
 
 The template follows the SynapseTemplate schema (schema/src/, docs/reference/schemas.md);
 config/synapse/example.yaml is an annotated example. compile_projects() turns it into what the
-intake executor's runs of a project's Upload Task need that the task does not hold, by bucket:
-the contributor and notify lists.
+executors need that a Synapse task does not hold, by bucket: the synapseformation template the
+apply executor applies as the bucket's data manager, and the contributor and notify lists of the
+intake executor's runs of the project's Upload Task, which the data manager saves
+(tools/data_manager.py).
 """
 
 import re
@@ -43,6 +45,10 @@ PERMISSIONS = {
         "MODERATE",
     ],
 }
+# What Synapse checks when it stores a submitted sidecar as its submitter, in the submissions
+# folder: READ to find the sidecar's file by name and read it back, CREATE for the file's first
+# submission and UPDATE for each version after
+SUBMIT_ACCESS = ["READ", "CREATE", "UPDATE"]
 
 
 class Ref(NamedTuple):
@@ -75,6 +81,14 @@ def find_refs(value: Any, where: str) -> Iterator[Tuple[str, Ref]]:
             raise ValueError(f"{where}: {e}") from None
         if ref:
             yield where, ref
+
+
+DEFAULT_SUBMISSIONS_FOLDER = "submissions"
+DATA_FOLDER = "data"
+REPORT_FOLDER = "intake-reports"
+# Synapse's own S3 storage, where the submissions and intake-reports folders upload: Synapse
+# reads no file of the protected bucket as a sidecar, nor keeps one as a report's RecordSet
+SYNAPSE_STORAGE = 1
 
 
 def load_template(path) -> Dict[str, Any]:
@@ -167,9 +181,12 @@ def ids(principals: Dict[str, list]) -> list:
 
 def compile_projects(template: Dict[str, Any], buckets: list) -> Dict[str, Dict[str, Any]]:
     """
-    By bucket_name, what an intake run needs that Synapse's tasks do not hold: contributorId, the
-    bucket's contributor_id, notify (_notify()), and dataManagerId, the bucket's
-    data_manager_id, the only run-as user its runs accept. Every bucket must have a project.
+    By bucket_name, what its executors need that Synapse's tasks do not hold:
+    - an intake run: contributorId, the bucket's contributor_id, notify (_notify()), and
+      dataManagerId, the bucket's data_manager_id, the only run-as user its runs accept;
+    - an apply run: dataManagerId too, the only user it applies as, and template, the project's
+      synapseformation template.
+    Every bucket must have a project.
     """
     projects = {parse_ref(p["bucket"]).bucket: p for p in template["projects"]}
     missing = [b["bucket_name"] for b in buckets if b["bucket_name"] not in projects]
@@ -184,9 +201,138 @@ def compile_projects(template: Dict[str, Any], buckets: list) -> Dict[str, Dict[
         if bucket_name not in by_name:
             raise ValueError(f"Project '{project['name']}' names {bucket_name}, not in BUCKETS")
         bucket = by_name[bucket_name]
+        # The data manager keeps the administrator access it created the project with; an
+        # exclusive ACL that also lists them would be refused at apply time
+        for at, _, principal in principals(project):
+            if at.split(".")[0] in ACL_FIELDS and str(principal) == bucket["data_manager_id"]:
+                raise ValueError(
+                    f"Project '{project['name']}': {at} lists the data manager "
+                    f"{principal}, who administers the project already"
+                )
         compiled[bucket_name] = {
             "contributorId": bucket["contributor_id"],
             "notify": _notify(project),
             "dataManagerId": bucket["data_manager_id"],
+            "template": synapseformation_template(project, bucket_name, bucket["data_manager_id"]),
         }
     return compiled
+
+
+def _grants(acl: Dict[str, Any]) -> list:
+    return [
+        {"principal": principal, "access_type": PERMISSIONS[level]}
+        for level, members in acl.items()
+        for principal in ids(members)
+    ]
+
+
+def synapseformation_template(
+    project: Dict[str, Any], bucket: str, data_manager_id: str
+) -> Dict[str, Any]:
+    """
+    The synapseformation template of a bucket's project, with every reference a !Ref
+    ({"Ref": name}) to a resource in it, never a Synapse ID, so the template cannot reach outside
+    its project:
+
+    - the project, and a non-STS location on the bucket as its only upload destination (files
+      are registered there, mirroring S3); the location requires entity authorization, so
+      Synapse serves each of the bucket's files only through its FileEntity, to the creator and
+      administrators too;
+    - the submissions folder, where Synapse stores each submitted sidecar as its submitter, with
+      Synapse's own storage as its upload destination, and its own sharing settings when the
+      assignee is not the data manager: SUBMIT_ACCESS for the assignee (_folder_grants());
+    - the data folder, where the intake executor registers each file at its S3 key;
+    - the intake-reports folder, with Synapse's own storage as its upload destination, and its
+      own sharing settings when there is a report_acl or an assignee who is not the data
+      manager: report_acl's, and download for that assignee, who reads its runs' reports there;
+    - the project's sharing settings, exactly project_acl's, whatever the assignee.
+
+    Every ACL is exclusive: a principal shared by hand is removed by the next apply. The data
+    manager, who creates the project, keeps its own administrator access.
+    """
+
+    def ref(name):
+        return {"Ref": name}
+
+    def in_project(name):
+        return {
+            "type": "folder",
+            # Made after the project's upload destination, so nothing is uploaded to Synapse's
+            # default storage meanwhile
+            "depends_on": ["project_uploads"],
+            "properties": {"name": name, "parent": ref("project")},
+        }
+
+    resources = {
+        "project": {"type": "project", "properties": {"name": project["name"]}},
+        "bucket_location": {
+            "type": "storage_location",
+            "properties": {"bucket": bucket, "require_entity_authorization": True},
+        },
+        "project_uploads": {
+            "type": "upload_destination",
+            "properties": {"resource": ref("project"), "locations": [ref("bucket_location")]},
+        },
+        "submissions_folder": in_project(
+            project.get("submissions_folder", DEFAULT_SUBMISSIONS_FOLDER)
+        ),
+        "data_folder": in_project(DATA_FOLDER),
+        "report_folder": in_project(REPORT_FOLDER),
+        "submissions_uploads": {
+            "type": "upload_destination",
+            "properties": {"resource": ref("submissions_folder"), "locations": [SYNAPSE_STORAGE]},
+        },
+        "report_uploads": {
+            "type": "upload_destination",
+            "properties": {"resource": ref("report_folder"), "locations": [SYNAPSE_STORAGE]},
+        },
+        "project_acl": {
+            "type": "acl",
+            "properties": {
+                "resource": ref("project"),
+                "exclusive": True,
+                "grants": _grants(project.get("project_acl") or {}),
+            },
+        },
+    }
+    assignee = project.get("assignee")
+    # The data manager administers every folder already
+    other = [] if not assignee or assignee == data_manager_id else [int(assignee)]
+    report_grants = _grants(project.get("report_acl") or {}) + [
+        {"principal": p, "access_type": PERMISSIONS["download"]} for p in other
+    ]
+    if report_grants:
+        resources["report_folder_acl"] = {
+            "type": "acl",
+            "properties": {
+                "resource": ref("report_folder"),
+                "exclusive": True,
+                "grants": _folder_grants(project, report_grants),
+            },
+        }
+    if other:
+        resources["submissions_folder_acl"] = {
+            "type": "acl",
+            "properties": {
+                "resource": ref("submissions_folder"),
+                "exclusive": True,
+                "grants": _folder_grants(
+                    project, [{"principal": p, "access_type": SUBMIT_ACCESS} for p in other]
+                ),
+            },
+        }
+    return {"version": 1, "name": project["name"], "resources": resources}
+
+
+def _folder_grants(project: Dict[str, Any], extra: list) -> list:
+    """
+    The grants of a folder with its own sharing settings: project_acl's, with each extra grant's
+    access added to whatever its principal has there, so that the folder's ACL takes no access
+    away from a principal the project shares with. PERMISSIONS's levels each extend the one
+    before, so a principal at two levels gets the higher.
+    """
+    access: Dict[int, list] = {}
+    for grant in _grants(project.get("project_acl") or {}) + extra:
+        held = access.setdefault(grant["principal"], [])
+        held += [a for a in grant["access_type"] if a not in held]
+    return [{"principal": p, "access_type": a} for p, a in access.items()]

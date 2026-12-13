@@ -5,7 +5,9 @@ would create, checked against what Vanta's AWS tests and the executor model requ
 
 import asyncio
 import json
+import re
 import runpy
+import subprocess
 from collections import defaultdict
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -26,8 +28,9 @@ PREFIX = "rapid-poc"
 PROVIDER = f"{PREFIX}-provider-{ACCOUNT}"
 REPLICA = f"{PREFIX}-replica-{ACCOUNT}"
 RUN_SECRETS = f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/run/*"
-# An intake run's secret, as Invoke names it
+# An intake run's secret and an apply run's, as Invoke names them
 A_RUN_SECRET = f"{RUN_SECRETS[:-1]}rapid-intake/7-0a1b2c3d-AbCdEf"
+AN_APPLY_RUN_SECRET = f"{RUN_SECRETS[:-1]}rapid-infra-apply/8-0a1b2c3d-AbCdEf"
 # The mocks' ARN of the run secrets' KMS key
 TOKEN_KEY = f"arn:aws:kms:{REGION}:{ACCOUNT}:key:token-key"
 # What rddc_sidecar.prepare_files() writes, and the Prepare bundle carries
@@ -54,6 +57,12 @@ class Mocks(pulumi.runtime.Mocks):
             state["arn"] = f"arn:aws:iam::{ACCOUNT}:role/{name}"
         elif args.typ == "aws:sqs/queue:Queue":
             state["url"] = f"https://sqs.{REGION}.amazonaws.com/{ACCOUNT}/{name}"
+        elif args.typ == "aws:ecr/repository:Repository":
+            state.update(
+                repositoryUrl=f"{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/{name}", registryId=ACCOUNT
+            )
+        elif args.typ == "docker-build:index:Image":
+            state["digest"] = "sha256:" + "0" * 64
         self.resources.append(SimpleNamespace(type=args.typ, name=args.name, inputs=inputs))
         return name, state
 
@@ -65,13 +74,20 @@ class Mocks(pulumi.runtime.Mocks):
                 "userId": "CI",
             },
             "aws:index/getRegion:getRegion": {"name": REGION, "region": REGION},
+            "aws:ecr/getAuthorizationToken:getAuthorizationToken": {
+                "userName": "AWS",
+                "password": "registry-password",
+            },
         }.get(args.token, {})
 
 
 @pytest.fixture(scope="module")
 def built():
-    """The program's bundles, {name: files}, and the targets it prepares rddc-sidecar for."""
-    return SimpleNamespace(bundles={}, rddc_targets=[])
+    """
+    The program's bundles, {name: files}, the targets it prepares rddc-sidecar for, and the
+    synapseformation it builds wheels of.
+    """
+    return SimpleNamespace(bundles={}, rddc_targets=[], wheels=[])
 
 
 @pytest.fixture(scope="module")
@@ -81,6 +97,16 @@ def resources(tmp_path_factory, built):
     build, rddc = tmp_path_factory.mktemp("build"), tmp_path_factory.mktemp("rddc")
     for name in RDDC_FILES:
         (rddc / name).write_text(name)
+    run = subprocess.run
+
+    def pip_wheel(args, **kwargs):
+        # The apply image's wheel, built from the pinned commit: a stand-in, without git or pip
+        if args[1:4] == ["-m", "pip", "wheel"]:
+            built.wheels.append(args[-1])
+            out = Path(args[args.index("-w") + 1])
+            (out / "synapseformation-1.1.0-py3-none-any.whl").write_bytes(b"wheel")
+            return subprocess.CompletedProcess(args, 0)
+        return run(args, **kwargs)
 
     def run_program():
         runpy.run_path(str(ROOT / "infra/__main__.py"))
@@ -94,14 +120,16 @@ def resources(tmp_path_factory, built):
         return rddc
 
     with pytest.MonkeyPatch.context() as mp:
-        # No uv install or rddc-sidecar download
+        # No uv install, Docker build or rddc-sidecar download: the image is a mocked resource
         mp.setattr(functions, "BUILD", build)
         mp.setattr(executor, "bundle", fake_bundle)
         mp.setattr(rddc_sidecar, "prepare_files", fake_prepare_files)
+        mp.setattr(subprocess, "run", pip_wheel)
         # Pulumi's runtime needs a current event loop, which an earlier asyncio.run() unsets
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
+            pulumi.runtime.set_config("rapid:pulumiKeyArn", f"arn:aws:kms:{REGION}:{ACCOUNT}:key/k")
             pulumi.runtime.set_mocks(mocks, project="rapid-infra", stack="poc", preview=False)
             pulumi.runtime.test(run_program)()
         finally:
@@ -160,7 +188,7 @@ def _allowed_roles(roles, action, resource) -> set:
 def test_every_function_has_an_errors_alarm_vanta_reads(resources):
     alarms = resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
     functions_ = resources["aws:lambda/function:Function"]
-    assert {fn.name for fn in functions_} >= {"invoke", "cleanup", "prepare", "sync"}
+    assert {fn.name for fn in functions_} >= {"invoke", "cleanup", "apply", "prepare", "sync"}
     for fn in functions_:
         matching = [
             a for a in alarms if a.inputs.get("dimensions") == {"FunctionName": fn.inputs["name"]}
@@ -331,9 +359,21 @@ def test_a_throttled_sync_batch_waits_for_a_slot(resources):
     assert sync_files["ItemBatcher"]["MaxInputBytesPerBatch"] <= 256 * 1024
 
 
+def test_an_apply_run_fails_on_its_error_without_retrying_it(resources):
+    # Cleanup then completes the run FAILED
+    definition = _definition(resources, "apply")
+    apply = definition["States"]["Apply"]
+    assert apply["Retry"] == [executor.LAMBDA_RETRY]
+    assert apply["Catch"] == [
+        {"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "ApplyFailed"}
+    ]
+    assert definition["States"]["ApplyFailed"]["Type"] == "Fail"
+    assert definition["TimeoutSeconds"] == executor.APPLY_TIMEOUT_SECONDS + 300
+
+
 def test_state_machines_never_log_or_define_a_token(resources):
     machines = {sm.inputs["name"]: sm for sm in resources["aws:sfn/stateMachine:StateMachine"]}
-    assert set(machines) == {f"{PREFIX}-intake"}
+    assert set(machines) == {f"{PREFIX}-intake", f"{PREFIX}-apply"}
     for name, sm in machines.items():
         assert sm.inputs["loggingConfiguration"]["includeExecutionData"] is False, name
         assert "subjectToken" not in sm.inputs["definition"], name
@@ -386,8 +426,9 @@ def test_only_invoke_may_create_secrets(roles, function_roles):
     "secret, readers",
     [
         (A_RUN_SECRET, ["prepare", "resolve-storage", "sync", "finalize", "cleanup"]),
+        (AN_APPLY_RUN_SECRET, ["apply", "cleanup"]),
     ],
-    ids=["rapid-intake"],
+    ids=["rapid-intake", "rapid-infra-apply"],
 )
 def test_only_an_executors_functions_and_cleanup_may_read_its_run_secrets(
     roles, function_roles, secret, readers
@@ -400,10 +441,33 @@ def test_only_an_executors_functions_and_cleanup_may_read_its_run_secrets(
 
 def test_only_the_run_functions_and_invoke_may_decrypt_with_the_token_key(roles, function_roles):
     # Invoke's Decrypt is CreateSecret's, which needs it with a customer managed key
-    readers = ["prepare", "resolve-storage", "sync", "finalize", "cleanup", "invoke"]
+    readers = ["prepare", "resolve-storage", "sync", "finalize", "apply", "cleanup", "invoke"]
     assert _allowed_roles(roles, "kms:Decrypt", TOKEN_KEY) == {
         function_roles[f"{PREFIX}-{f}"] for f in readers
     }
+
+
+def test_apply_lets_synapseformation_log_in_with_the_runs_token_only(resources):
+    [apply] = [fn for fn in resources["aws:lambda/function:Function"] if fn.name == "apply"]
+    assert apply.inputs["environment"]["variables"]["SYNAPSEFORMATION_REQUIRE_TOKEN"] == "1"
+
+
+def test_the_apply_image_installs_the_pinned_synapseformation_the_tests_use(resources, built):
+    program = (ROOT / "infra/__main__.py").read_text()
+    pinned = re.search(r'SYNAPSEFORMATION = \(\s*"([^"]+)"', program)[1]
+    # One commit, which git checks the fetched tree against
+    assert re.fullmatch(r"git\+https://github\.com/[^@]+@[0-9a-f]{40}", pinned)
+    assert built.wheels == [pinned]
+    assert f"synapseformation @ {pinned}\n" in (ROOT / "requirements-dev.txt").read_text()
+
+
+def test_apply_may_write_only_the_synapse_stacks_state(roles, function_roles):
+    state = f"arn:aws:s3:::{PREFIX}-pulumi-state-{ACCOUNT}"
+    apply = function_roles[f"{PREFIX}-apply"]
+    assert apply in _allowed_roles(roles, "s3:PutObject", f"{state}/synapse/.pulumi/stacks/p.json")
+    # Not the AWS stack's, which CI's role writes
+    aws_stack = f"{state}/aws/.pulumi/stacks/rapid-infra/poc.json"
+    assert apply not in _allowed_roles(roles, "s3:PutObject", aws_stack)
 
 
 def test_only_cleanup_and_invoke_may_delete_secrets(roles, function_roles):
@@ -423,6 +487,7 @@ def _client_secret(executor_id):
     "executor_id, function",
     [
         ("rapid-intake", "invoke"),
+        ("rapid-infra-apply", "invoke"),
     ],
 )
 def test_only_an_executors_front_door_may_read_its_client_secret(

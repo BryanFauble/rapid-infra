@@ -1,6 +1,6 @@
 """
-OpenTelemetry traces of the pipeline's Lambdas, to CloudWatch: one source, copied into both
-Lambda bundles by infra/functions.bundle().
+OpenTelemetry traces of the executors' Lambdas, to CloudWatch: one source, copied into the
+invoke, prepare and sync bundles (infra/executor.py's _files()) and into the apply image.
 
 Call setup(stage) once per process. Tracing is on only when OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is
 set, which the stack does with TELEMETRY.enabled, to the region's X-Ray OTLP endpoint. Spans then

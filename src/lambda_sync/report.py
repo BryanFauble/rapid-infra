@@ -193,8 +193,7 @@ def report_name(run: dict) -> str:
 def store_report(syn: Synapse, run: dict, rows: list) -> RecordSet:
     name = report_name(run)
     text = csv_text(rows)
-    # File.store() or RecordSet.store() with a path would upload to the project's (the
-    # bucket's) storage
+    # Never the bucket, whose files Synapse keeps as no RecordSet's data file
     with telemetry.tracer.start_as_current_span("upload report"):
         file_handle_id = wrap_async_to_sync(
             multipart_upload_string_async(

@@ -1,11 +1,17 @@
+import json
+import re
+
 import pytest
 
 from src.synapse_template import (
+    PERMISSIONS,
+    SYNAPSE_STORAGE,
     Ref,
     compile_projects,
     find_refs,
     load_template,
     parse_ref,
+    synapseformation_template,
     validate_template,
 )
 from src.utils import VALID_ENVS, load_context_config
@@ -182,7 +188,8 @@ def test_compile_projects_gives_each_bucket_its_runs_settings():
     template = {
         "projects": [
             {**PRIVATE, "bucket": A, "name": "RAPID A", "notify": notify},
-            {**PRIVATE, "project_acl": {}},
+            # Its data manager submits, which the template must know to grant it nothing
+            {**PRIVATE, "project_acl": {}, "assignee": "7000002"},
         ]
     }
     projects = compile_projects(template, TASK_BUCKETS)
@@ -199,6 +206,10 @@ def test_compile_projects_gives_each_bucket_its_runs_settings():
             "notify": {"contributors": [], "failure": [], "success": []},
         },
     }
+    assert projects["rapid-test-b"]["dataManagerId"] == "7000002"
+    assert projects["rapid-test-b"]["template"] == synapseformation_template(
+        template["projects"][1], "rapid-test-b", "7000002"
+    )
 
 
 def test_an_id_is_a_team_or_a_user_in_every_field():
@@ -265,16 +276,22 @@ TASK_BUCKETS = [
         "contributor_id": "contributor-b",
     },
 ]
-# Team 3629180 and user 1 are in both project_acl and report_acl, at different levels
+# Team 3629180 and user 1 are in both project_acl and report_acl, at different levels, and team
+# 3629180 submits
 SHARED = {
     "name": "RAPID A",
     "bucket": A,
     "sidecar_schema_id": "example.org-Sidecar-1.0.0",
+    "assignee": "3629180",
     "project_acl": {"admin": {"user_ids": [1]}, "view": {"team_ids": [3629180]}},
     "sts_acl": {"edit": {"team_ids": [3629180]}, "view": {"user_ids": [7]}},
     "report_acl": {"edit": {"team_ids": [3629180]}, "view": {"user_ids": [1]}},
 }
 PRIVATE = {"name": "RAPID B", "bucket": B, **S}
+
+
+def _by_principal(grants):
+    return sorted(grants, key=lambda g: g["principal"])
 
 
 def test_every_bucket_needs_a_project():
@@ -286,6 +303,148 @@ def test_compile_projects_rejects_a_project_whose_bucket_is_not_in_buckets():
     template = {"projects": [SHARED, {"name": "RAPID Z", "bucket": "$ref.BucketName.rapid-test-z"}]}
     with pytest.raises(ValueError, match="Project 'RAPID Z' names rapid-test-z, not in BUCKETS"):
         compile_projects(template, TASK_BUCKETS[:1])
+
+
+@pytest.mark.parametrize("field", ["project_acl", "sts_acl", "report_acl"])
+def test_compile_projects_rejects_an_acl_that_lists_the_data_manager(field):
+    project = {**PRIVATE, field: {"edit": {"user_ids": [7000002]}}}
+    with pytest.raises(ValueError, match=f"{field}.edit lists the data manager 7000002"):
+        compile_projects({"projects": [project]}, TASK_BUCKETS[1:])
+
+
+def _resources(project=SHARED):
+    return synapseformation_template(project, "rapid-test-a", "2000001")["resources"]
+
+
+@pytest.mark.parametrize("project", [SHARED, PRIVATE])
+def test_synapseformation_template_references_only_its_own_resources(project):
+    template = synapseformation_template(project, "rapid-test-a", "2000001")
+    resources = template["resources"]
+    refs = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            if "Ref" in value:
+                assert value == {"Ref": value["Ref"]} and value["Ref"] in resources, value
+                refs.append(value["Ref"])
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(template)
+    for name, resource in resources.items():
+        props = resource["properties"]
+        for value in [props.get("resource"), props.get("parent")]:
+            assert value is None or set(value) == {"Ref"}, name
+        for value in props.get("locations", []):
+            assert value == SYNAPSE_STORAGE or set(value) == {"Ref"}, name
+    assert refs
+    assert not re.search(r"syn\d+", json.dumps(template))
+
+
+def test_the_bucket_is_protected_and_submissions_and_reports_upload_to_synapse_storage():
+    resources = _resources()
+    assert resources["bucket_location"]["properties"] == {
+        "bucket": "rapid-test-a",
+        "require_entity_authorization": True,
+    }
+    uploads = {
+        name: r["properties"] for name, r in resources.items() if r["type"] == "upload_destination"
+    }
+    assert uploads == {
+        "project_uploads": {
+            "resource": {"Ref": "project"},
+            "locations": [{"Ref": "bucket_location"}],
+        },
+        "submissions_uploads": {"resource": {"Ref": "submissions_folder"}, "locations": [1]},
+        "report_uploads": {"resource": {"Ref": "report_folder"}, "locations": [1]},
+    }
+
+
+def test_every_acl_is_exclusive():
+    acls = {name: r for name, r in _resources().items() if r["type"] == "acl"}
+    assert set(acls) == {"project_acl", "report_folder_acl", "submissions_folder_acl"}
+    assert all(acl["properties"]["exclusive"] is True for acl in acls.values())
+
+
+@pytest.mark.parametrize("report_acl", [None, {}])
+@pytest.mark.parametrize("assignee", [None, "2000001"])
+def test_report_folder_has_no_acl_of_its_own_without_a_report_acl_or_another_assignee(
+    report_acl, assignee
+):
+    project = {**SHARED, "report_acl": report_acl, "assignee": assignee}
+    assert "report_folder_acl" not in _resources(project)
+
+
+def test_report_folder_acl_gives_a_principal_in_both_acls_the_higher_level():
+    acl = _resources()["report_folder_acl"]["properties"]
+    assert acl["resource"] == {"Ref": "report_folder"}
+    assert _by_principal(acl["grants"]) == [
+        # admin on the project, view on the reports
+        {"principal": 1, "access_type": PERMISSIONS["admin"]},
+        # view on the project, edit on the reports, and download as the assignee
+        {"principal": 3629180, "access_type": PERMISSIONS["edit"]},
+    ]
+
+
+def test_an_assignee_reads_its_runs_reports_and_gets_nothing_project_wide():
+    project = {**SHARED, "report_acl": None, "project_acl": {"view": {"user_ids": [5]}}}
+    project["assignee"] = "7000001"
+    resources = _resources(project)
+    assert _by_principal(resources["report_folder_acl"]["properties"]["grants"]) == [
+        {"principal": 5, "access_type": PERMISSIONS["view"]},
+        # Opening a report's CSV takes DOWNLOAD
+        {"principal": 7000001, "access_type": PERMISSIONS["download"]},
+    ]
+    # The project's own sharing is project_acl's alone
+    assert resources["project_acl"]["properties"]["grants"] == [
+        {"principal": 5, "access_type": PERMISSIONS["view"]}
+    ]
+
+
+def test_a_folder_acl_takes_nothing_from_an_assignee_with_more_on_the_project():
+    project = {**SHARED, "project_acl": {"edit_delete": {"team_ids": [3629180]}}}
+    resources = _resources(project)
+    for acl in ("submissions_folder_acl", "report_folder_acl"):
+        [grant] = [g for g in resources[acl]["properties"]["grants"] if g["principal"] == 3629180]
+        assert grant["access_type"] == PERMISSIONS["edit_delete"], acl
+
+
+def test_submissions_folder_acl_adds_what_a_submission_needs_to_the_assignees_project_level():
+    acl = _resources()["submissions_folder_acl"]["properties"]
+    assert acl["resource"] == {"Ref": "submissions_folder"}
+    assert _by_principal(acl["grants"]) == [
+        {"principal": 1, "access_type": PERMISSIONS["admin"]},
+        # view on the project, the assignee
+        {"principal": 3629180, "access_type": ["READ", "CREATE", "UPDATE"]},
+    ]
+
+
+def test_an_assignee_outside_project_acl_gets_only_what_a_submission_needs():
+    project = {**SHARED, "project_acl": {"download": {"user_ids": [5]}}, "assignee": "7000001"}
+    grants = _resources(project)["submissions_folder_acl"]["properties"]["grants"]
+    assert _by_principal(grants) == [
+        {"principal": 5, "access_type": PERMISSIONS["download"]},
+        {"principal": 7000001, "access_type": ["READ", "CREATE", "UPDATE"]},
+    ]
+
+
+# No assignee, or the data manager, who administers the folder already
+@pytest.mark.parametrize("assignee", [None, "2000001"])
+def test_submissions_folder_has_no_acl_of_its_own_without_another_assignee(assignee):
+    assert "submissions_folder_acl" not in _resources({**SHARED, "assignee": assignee})
+
+
+@pytest.mark.parametrize("project", [SHARED, PRIVATE])
+def test_synapseformation_parses_the_template(project):
+    # requirements-dev.txt installs the apply image's synapseformation
+    from synapseformation import engine
+
+    specs = engine.parse_template(synapseformation_template(project, "rapid-test-a", "2000001"))
+    order = [spec.logical_name for spec in specs]
+    assert sorted(order) == sorted(_resources(project))
 
 
 @pytest.mark.parametrize("principal", [273948, 273949])
