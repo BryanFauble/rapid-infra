@@ -170,9 +170,3 @@ temp/
 
 # npm
 node_modules/
-
-# AWS CDK
-cdk.out
-
-# cdk deploy --outputs-file (the Synapse setup input)
-cdk-outputs.json
