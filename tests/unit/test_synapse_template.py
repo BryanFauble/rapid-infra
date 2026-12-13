@@ -358,6 +358,7 @@ def test_the_bucket_is_protected_and_submissions_and_reports_upload_to_synapse_s
             "resource": {"Ref": "project"},
             "locations": [{"Ref": "bucket_location"}],
         },
+        "sts_uploads": {"resource": {"Ref": "sts_folder"}, "locations": [{"Ref": "sts_location"}]},
         "submissions_uploads": {"resource": {"Ref": "submissions_folder"}, "locations": [1]},
         "report_uploads": {"resource": {"Ref": "report_folder"}, "locations": [1]},
     }
@@ -365,8 +366,27 @@ def test_the_bucket_is_protected_and_submissions_and_reports_upload_to_synapse_s
 
 def test_every_acl_is_exclusive():
     acls = {name: r for name, r in _resources().items() if r["type"] == "acl"}
-    assert set(acls) == {"project_acl", "report_folder_acl", "submissions_folder_acl"}
+    assert set(acls) == {
+        "project_acl",
+        "sts_folder_acl",
+        "report_folder_acl",
+        "submissions_folder_acl",
+    }
     assert all(acl["properties"]["exclusive"] is True for acl in acls.values())
+
+
+def test_sts_uploads_wait_for_the_sts_folder_acl():
+    # Upload credentials exist only once the sts folder is shared with sts_acl alone
+    assert _resources()["sts_uploads"]["depends_on"] == ["sts_folder_acl"]
+
+
+def test_sts_folder_acl_is_exactly_sts_acl():
+    acl = _resources()["sts_folder_acl"]["properties"]
+    assert acl["resource"] == {"Ref": "sts_folder"}
+    assert _by_principal(acl["grants"]) == [
+        {"principal": 7, "access_type": ["READ"]},
+        {"principal": 3629180, "access_type": ["READ", "DOWNLOAD", "CREATE", "UPDATE"]},
+    ]
 
 
 @pytest.mark.parametrize("report_acl", [None, {}])
@@ -445,6 +465,7 @@ def test_synapseformation_parses_the_template(project):
     specs = engine.parse_template(synapseformation_template(project, "rapid-test-a", "2000001"))
     order = [spec.logical_name for spec in specs]
     assert sorted(order) == sorted(_resources(project))
+    assert order.index("sts_folder_acl") < order.index("sts_uploads")
 
 
 @pytest.mark.parametrize("principal", [273948, 273949])

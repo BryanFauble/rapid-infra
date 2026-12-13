@@ -83,6 +83,9 @@ def find_refs(value: Any, where: str) -> Iterator[Tuple[str, Ref]]:
             yield where, ref
 
 
+# The STS "shim" folder in each provider's project: empty, it only vends read-write STS
+# credentials for the whole bucket. Files are registered in DATA_FOLDER, mirroring S3.
+DEFAULT_STS_FOLDER = "sts"
 DEFAULT_SUBMISSIONS_FOLDER = "submissions"
 DATA_FOLDER = "data"
 REPORT_FOLDER = "intake-reports"
@@ -238,6 +241,9 @@ def synapseformation_template(
       are registered there, mirroring S3); the location requires entity authorization, so
       Synapse serves each of the bucket's files only through its FileEntity, to the creator and
       administrators too;
+    - the sts folder, with exactly sts_acl's sharing settings, then an STS location on the
+      bucket as its only upload destination: only sts_acl's principals get upload credentials,
+      and Synapse protects the location's files as the bucket's;
     - the submissions folder, where Synapse stores each submitted sidecar as its submitter, with
       Synapse's own storage as its upload destination, and its own sharing settings when the
       assignee is not the data manager: SUBMIT_ACCESS for the assignee (_folder_grants());
@@ -272,6 +278,30 @@ def synapseformation_template(
         "project_uploads": {
             "type": "upload_destination",
             "properties": {"resource": ref("project"), "locations": [ref("bucket_location")]},
+        },
+        "sts_folder": {
+            "type": "folder",
+            "properties": {
+                "name": project.get("sts_folder", DEFAULT_STS_FOLDER),
+                "parent": ref("project"),
+            },
+        },
+        "sts_folder_acl": {
+            "type": "acl",
+            "properties": {
+                "resource": ref("sts_folder"),
+                "exclusive": True,
+                "grants": _grants(project.get("sts_acl") or {}),
+            },
+        },
+        "sts_location": {
+            "type": "storage_location",
+            "properties": {"bucket": bucket, "sts_enabled": True},
+        },
+        "sts_uploads": {
+            "type": "upload_destination",
+            "depends_on": ["sts_folder_acl"],
+            "properties": {"resource": ref("sts_folder"), "locations": [ref("sts_location")]},
         },
         "submissions_folder": in_project(
             project.get("submissions_folder", DEFAULT_SUBMISSIONS_FOLDER)

@@ -9,6 +9,13 @@ provider_bucket() is a provider's bucket, usable as a Synapse external storage l
 - Synapse's AWS accounts (one per Synapse stack the environment uses) may list the bucket and
   read and write objects, as Synapse needs for uploads, downloads and STS credentials
   (ReadAccess, WriteAccess).
+- Synapse STS sessions (upload credentials, which Synapse issues for the whole bucket with read,
+  list, write and delete) get only what uploading needs:
+    - DenyStsRead: no s3:GetObject* on any object
+    - DenyStsDelete: no s3:DeleteObject* on any object
+    - DenyStsOverwrite: an object is created only with If-None-Match: *, so no upload replaces
+      an object. Sidecars are no exception: a sidecar goes to the project's submissions folder
+      through Synapse, never to the bucket
 - DenySynapseOwnerFileWrite: no one in Synapse's accounts, STS sessions included, writes or
   deletes a key ending in owner.txt, at the root or under any prefix. Otherwise an STS session
   could write <prefix>/owner.txt naming its user, make its own storage location on that prefix
@@ -22,6 +29,11 @@ import pulumi
 import pulumi_aws as aws
 
 from functions import assume_role_policy, policy_document
+
+# aws:userid of a Synapse STS session: "<role ID>:<session name>", the session name being
+# sts-<user ID>-<entity ID> (Synapse's StsManagerImpl). Only the session name is matched: Synapse
+# creates its temporary-credentials role per release, under a generated name and ID
+STS_SESSION_USERID = "*:sts-*"
 
 
 def _tls_only(arn: pulumi.Output) -> dict:
@@ -194,6 +206,10 @@ def provider_bucket(
     def statements(arn):
         objects = arn.apply(lambda a: f"{a}/*")
         synapse = {"AWS": [f"arn:aws:iam::{account}:root" for account in synapse_accounts]}
+        sts_sessions = {
+            "StringEquals": {"aws:PrincipalAccount": synapse_accounts},
+            "StringLike": {"aws:userid": STS_SESSION_USERID},
+        }
         anyone = {"AWS": "*"}
         return [
             {
@@ -209,6 +225,40 @@ def provider_bucket(
                 "Principal": synapse,
                 "Action": ["s3:*Object*", "s3:*MultipartUpload*"],
                 "Resource": objects,
+            },
+            # s3:GetObject* also covers HeadObject
+            {
+                "Sid": "DenyStsRead",
+                "Effect": "Deny",
+                "Principal": anyone,
+                "Action": "s3:GetObject*",
+                "Resource": objects,
+                "Condition": sts_sessions,
+            },
+            # Also the delete marker a DeleteObject would add to a versioned bucket.
+            # AbortMultipartUpload deletes no object and stays allowed
+            {
+                "Sid": "DenyStsDelete",
+                "Effect": "Deny",
+                "Principal": anyone,
+                "Action": "s3:DeleteObject*",
+                "Resource": objects,
+                "Condition": sts_sessions,
+            },
+            # Every write that creates an object must send If-None-Match: *, so S3 refuses it
+            # where the key exists (412). CreateMultipartUpload and UploadPart take no such
+            # header and are exempt
+            {
+                "Sid": "DenyStsOverwrite",
+                "Effect": "Deny",
+                "Principal": anyone,
+                "Action": "s3:PutObject",
+                "Resource": objects,
+                "Condition": {
+                    **sts_sessions,
+                    "Null": {"s3:if-none-match": "true"},
+                    "Bool": {"s3:ObjectCreationOperation": "true"},
+                },
             },
             # s3:PutObject also authorizes multipart uploads and copies to the key
             {

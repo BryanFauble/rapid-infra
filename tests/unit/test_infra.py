@@ -280,6 +280,11 @@ def test_provider_bucket_policy(resources):
     arn, objects = f"arn:aws:s3:::{PROVIDER}", f"arn:aws:s3:::{PROVIDER}/*"
     synapse = {"AWS": [f"arn:aws:iam::{account}:root" for account in SYNAPSE_ACCOUNTS]}
     anyone = {"AWS": "*"}
+    sts = {
+        "StringEquals": {"aws:PrincipalAccount": SYNAPSE_ACCOUNTS},
+        "StringLike": {"aws:userid": "*:sts-*"},
+    }
+    # No sidecar exception (NotResource) to any STS deny
     assert _statements(policy.inputs["policy"])[1:] == [
         {
             "Sid": "ReadAccess",
@@ -294,6 +299,34 @@ def test_provider_bucket_policy(resources):
             "Principal": synapse,
             "Action": ["s3:*Object*", "s3:*MultipartUpload*"],
             "Resource": objects,
+        },
+        {
+            "Sid": "DenyStsRead",
+            "Effect": "Deny",
+            "Principal": anyone,
+            "Action": "s3:GetObject*",
+            "Resource": objects,
+            "Condition": sts,
+        },
+        {
+            "Sid": "DenyStsDelete",
+            "Effect": "Deny",
+            "Principal": anyone,
+            "Action": "s3:DeleteObject*",
+            "Resource": objects,
+            "Condition": sts,
+        },
+        {
+            "Sid": "DenyStsOverwrite",
+            "Effect": "Deny",
+            "Principal": anyone,
+            "Action": "s3:PutObject",
+            "Resource": objects,
+            "Condition": {
+                **sts,
+                "Null": {"s3:if-none-match": "true"},
+                "Bool": {"s3:ObjectCreationOperation": "true"},
+            },
         },
         {
             "Sid": "DenySynapseOwnerFileWrite",

@@ -387,7 +387,8 @@ def write(out, bucket, source_id, contributor_id, batch_id, files=None) -> str:
             "",
             f"Bucket `{bucket}`, source `{source_id}`, contributor `{contributor_id}`. "
             "Statuses are the report's, messages abridged from it, and outcomes the run's. "
-            f"contribute.py means `python tools/contribute.py --sts-folder syn123 {out}/<batch>`.",
+            "contribute.py means `python tools/contribute.py --sts-folder syn123 --task 42 "
+            f"--attest <version> {out}/<batch>`.",
             "",
             "| Batch | batchId | Upload | Outcome | Report rows |",
             "|---|---|---|---|---|",
