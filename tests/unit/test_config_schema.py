@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,6 +24,20 @@ DEFINITIONS = bundle()["definitions"]
 def test_generated_files_are_current():
     for path, text in make_schema_docs.outputs().items():
         assert path.read_text() == text, f"{path} is stale: run python tools/make_schema_docs.py"
+
+
+def test_the_site_builds_with_every_link_resolving(tmp_path):
+    # Zensical takes only a relative docs_dir, so build a copy
+    shutil.copytree("docs", tmp_path / "docs")
+    shutil.copy("mkdocs.yml", tmp_path)
+    built = subprocess.run(
+        [sys.executable, "-m", "zensical", "build", "--strict"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    assert (tmp_path / "site" / "index.html").exists()
 
 
 def test_the_examples_are_configs_synth_and_setup_accept(tmp_path):
@@ -143,3 +159,39 @@ def test_the_outcomes_are_the_reports_and_the_dashboards():
 def test_the_file_statuses_are_the_dashboards():
     statuses = [value["const"] for value in DEFINITIONS["FileStatus"]["oneOf"]]
     assert statuses == [None, *STATUSES]
+
+
+def test_the_reference_links_each_code_span_to_what_it_names():
+    linker = make_schema_docs._Linker(DEFINITIONS)
+    # A span links to a key path through a $ref from any object, to an enumeration value, or to
+    # its LINKS entry
+    assert linker.target("SYNC.runs_retention_days") == "#sync.runs_retention_days"
+    assert linker.target("notify.failure") == "#notify.failure"
+    assert linker.target("CHECKSUM_MISSING") == "#filestatus.checksum_missing"
+    assert linker.target("owner.txt") == make_schema_docs.LINKS["owner.txt"]
+    # The owner's own key first, then a config object's; never the row the span is in. LINKS
+    # names batchId, and both Project and RunContext have a notify.
+    assert "batchId" in make_schema_docs.LINKS
+    assert all("notify" in DEFINITIONS[name]["properties"] for name in ("Project", "RunContext"))
+    assert linker.target("batchId", "ReportRow") == "#reportrow.batchid"
+    assert linker.target("notify") == "#project.notify"
+    assert linker.target("outcome", "RunOutcome", "outcome") is None
+    # AT: a span that names something else in one description
+    assert linker.target("rows", "ReportRow") == "glossary.md#receipt"
+    assert linker.text("`dev`") == "[`dev`](../develop/deploy.md#environments)"
+
+
+def test_a_long_description_is_cut_at_a_sentence_outside_code():
+    words = " ".join(["word"] * make_schema_docs.LONG)
+    assert make_schema_docs._sentences(f"{words}. Short.") == [f"{words}.", "Short."]
+    assert make_schema_docs._sentences(f"Keys under `ext. A` and {words}.") == [
+        f"Keys under `ext. A` and {words}."
+    ]
+    assert make_schema_docs._sentences("One. Two.") == ["One. Two."]
+    # A description of exactly LONG words stays whole
+    exact = " ".join(["w"] * (make_schema_docs.LONG - 1)) + ". Next."
+    assert make_schema_docs._sentences(exact) == [exact]
+
+
+def test_a_table_cell_escapes_a_pipe_only_outside_code():
+    assert make_schema_docs._md("a | b `(iam|sts)`") == "a \\| b `(iam|sts)`"

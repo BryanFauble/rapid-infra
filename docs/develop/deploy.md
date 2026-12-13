@@ -1,0 +1,154 @@
+# Deploying
+
+CI deploys `dev` and `prod`, each from its own branch to its own AWS account, with [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/), once the repository's deploy is switched on ([Switch on CI's deploy](#switch-on-cis-deploy)).
+This page takes a change to an environment, prepares an account, registers the executors, deploys an environment from a laptop, and adds an environment.
+[Adding a provider](add-a-provider.md) shows what one deploy makes for a provider.
+
+## Environments
+
+Each environment is one of [`VALID_ENVS`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/utils.py), with its own AWS account, its own [`config/aws/<env>.yaml`](../reference/schemas.md#awsconfig), its own [`config/synapse/<env>.yaml`](../reference/schemas.md#synapsetemplate) and its own Pulumi stack, named after it.
+
+| Environment | Branch | Deployed by |
+|---|---|---|
+| `dev` | `dev` | [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml), on every push, while [`PULUMI_DEPLOY_ENABLED`](#switch-on-cis-deploy) is `true` |
+| `prod` | `prod` | [`deploy-prod.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-prod.yaml), on every push, while [`PULUMI_DEPLOY_ENABLED`](#switch-on-cis-deploy) is `true` |
+| `sandbox`, `poc` | none | [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/) from a laptop ([Deploy from a laptop](#deploy-from-a-laptop)), never by CI |
+| `local` | none | [`tools/local_stack.py up`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py), on LocalStack ([Running the local stack](local.md)) |
+
+Every stack keeps its state in the account's `rapid-<env>-pulumi-state-<account>` bucket: the AWS half under `/aws`, and the apply executor's Synapse stacks under `/synapse`.
+
+## Ship a change
+
+1. Branch from `dev`, and open a pull request into `dev`.
+
+    **Result:** [`pr-check.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/pr-check.yaml) runs the pre-commit hooks and the tests ([`test.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/test.yaml)), which load every environment's config and test the Pulumi program with Pulumi's mocks.
+
+2. Merge the pull request.
+
+    **Result:** [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml) runs the same checks, then [`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml), which logs in to the stack's state and runs `pulumi up --stack dev`. While [`PULUMI_DEPLOY_ENABLED`](#switch-on-cis-deploy) is not `true`, it runs only the checks.
+
+3. Open a pull request from `dev` into `prod`, and merge it.
+
+    **Result:** [`deploy-prod.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-prod.yaml) runs the checks, then deploys to the prod account.
+
+- **One deploy at a time.** One environment deploys one change at a time: a second push waits for the deploy in progress.
+- **No Synapse credential.** CI holds only the environment's AWS role. A project's Synapse resources change only when its data manager runs an apply ([Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project)).
+
+## Switch on CI's deploy { #switch-on-cis-deploy }
+
+[`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml) deploys nothing until the repository variable `PULUMI_DEPLOY_ENABLED` is `true` ([GitHub's variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)).
+Set it once `dev`'s and `prod`'s accounts are prepared ([Prepare a new account](#prepare-a-new-account)), and their stack settings, `infra/Pulumi.dev.yaml` and `infra/Pulumi.prod.yaml`, are committed: CI's `pulumi up` reads [`rapid:pulumiKeyArn`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) and the stack's secrets provider from them.
+
+## Prepare a new account
+
+1. Make the stack's state bucket and the key of its Pulumi secrets, once per account, with [`infra/bootstrap.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/bootstrap.sh):
+
+    ```console
+    AWS_PROFILE=<profile> infra/bootstrap.sh <env>
+    ```
+
+    **Result:** the script prints the state bucket, the key, and the `pulumi login`, `pulumi stack init` and `pulumi config set` commands to run next. It also keeps `aws/spans` 365 days, and warns when X-Ray Transaction Search is off ([A setting of the whole account](../how-it-works/observability.md#a-setting-of-the-whole-account)).
+
+2. Run the commands it printed, from `infra/`.
+3. Create a GitHub OpenID Connect (OIDC) deploy role in the account, and name it as the `role-to-assume` of the environment's deploy workflow, such as [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml).
+4. Create a GitHub environment named after the environment, whose OIDC subject the role trusts.
+5. Set [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) in the environment's config, or the stack's secret `alarmEmail` with `pulumi config set --secret alarmEmail <address>`, which keeps the address out of the public repository.
+6. After the first deploy, confirm the subscription email that SNS sends to the address.
+
+    **Result:** SNS delivers alarms to the address. Before the confirmation, SNS delivers none.
+
+## Register the executors { #register-the-executors }
+
+Each executor that an environment runs has, in Synapse, an OAuth client and a registration that names where Synapse invokes it, and the scopes of the runs' tokens.
+
+1. Create the executor's [OAuth client](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/oauth/OAuthClient.html) in Synapse, and have it verified.
+2. Put its client ID in the environment's [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors), under its `executorId`, and deploy.
+3. Put its client secret in Secrets Manager as `rapid-<env>/executor/<executorId>`, by hand: it is never in config.
+4. Register the executor in Synapse, at the stack output of its front door:
+
+    | Executor | Scopes | Registered at |
+    |---|---|---|
+    | [`rapid-intake`](../reference/glossary.md#executor) | `view`, `download`, `modify` | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+    | [`rapid-infra-apply`](../reference/glossary.md#executor) | `view`, `modify` | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+    | [`cirro-qc-stub`](../reference/glossary.md#executor) | `view`, `modify` | `launchUrl`: the stack output [`cirroStubUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+
+The apply executor is an image, which the stack builds when `rapid-infra-apply` is in [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors).
+Its synapseformation is one commit, [`SYNAPSEFORMATION`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), which `pulumi up` builds into a wheel with `git` and `pip`.
+
+**Example:** the local stack's [`tools/local_stack.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) makes both clients and their secrets in `setup`, then registers both executors:
+
+```console
+$ python tools/local_stack.py register
+registered rapid-intake
+registered cirro-qc-stub
+```
+
+The registrations' endpoints are the local Synapse's routes to LocalStack's function URLs: `http://localhost:8082/lambda-url/p3bp2rz2zox60sxahbnvhsuyul4itrbf/`, the `endpointUrl` of `rapid-intake`, and `http://localhost:8082/lambda-url/uquc2yqeotjbsic8ylbfl6xyrfeo3xvt/`, the `launchUrl` of `cirro-qc-stub`.
+
+## Deploy from a laptop { #deploy-from-a-laptop }
+
+[`config/aws/sandbox.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws) and [`config/aws/poc.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws) describe environments that CI never deploys.
+Each one's [`AWS_ACCOUNT`](../reference/schemas.md#awsconfig.aws_account) pins it to one account, so credentials for any other account fail the deploy.
+The deploy needs [Docker](https://docs.docker.com/get-started/get-docker/), which builds the Lambda bundles, and the [Pulumi CLI](https://www.pulumi.com/docs/iac/download-install/).
+
+1. Make the program's environment:
+
+    ```console
+    uv venv --python 3.13 infra/.venv && uv pip install --python infra/.venv -r requirements.txt pip
+    ```
+
+2. [Prepare the account](#prepare-a-new-account), once.
+3. For `poc`, fill in the placeholder IDs of `config/aws/poc.yaml` and `config/synapse/poc.yaml` in your working copy, and never commit them: the public repository holds none of the real ones.
+4. Deploy:
+
+    ```console
+    cd infra && AWS_PROFILE=<profile> pulumi up --stack <env>
+    ```
+
+5. [Register the executors](#register-the-executors), then set up each bucket's project and Upload Task as [Adding a provider](add-a-provider.md#3-set-up-the-synapse-project) says.
+
+## Check that no token is left
+
+After runs, [`tools/check_no_token.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/check_no_token.py) scans the executions' histories, inputs and outputs, every log group, the spans, the run records and the Synapse half's Pulumi state for anything shaped like a token, and counts the run secrets left.
+It also looks for your own token's value, from `SYNAPSE_AUTH_TOKEN` or `~/.synapseConfig`, which it compares only on your machine.
+
+```console
+AWS_PROFILE=<profile> python tools/check_no_token.py --env <env>
+```
+
+**Result:** every count is 0, and the command exits 0.
+It exits 1 when a count is not 0, and 2 when no execution started in the window it checks, the last 24 hours unless `--hours` says otherwise.
+
+**Example:** the local stack, after every run of the day:
+
+```console
+$ SYNAPSE_AUTH_TOKEN=<redacted> python tools/check_no_token.py --env local
+   0  apply executions (0): history, input, output
+   0  intake executions (5): history, input, output
+   0  /aws/lambda/rapid-local-cirro-qc-stub (19 events)
+   0  /aws/lambda/rapid-local-cleanup (24 events)
+   0  /aws/lambda/rapid-local-finalize (92 events)
+   0  /aws/lambda/rapid-local-invoke (24 events)
+   0  /aws/lambda/rapid-local-prepare (64 events)
+   0  /aws/lambda/rapid-local-resolve-storage (25 events)
+   0  /aws/lambda/rapid-local-sync (202 events)
+   0  /aws/lambda/customWidget-rapid-local-explorer (0 events)
+   0  /aws/vendedlogs/states/rapid-local-apply (0 events)
+   0  /aws/vendedlogs/states/rapid-local-intake (155 events)
+   0  aws/spans (0 events)
+   0  s3://rapid-local-results-000000000000/runs/ (15 objects)
+   0  s3://rapid-local-pulumi-state-000000000000/synapse/ (0 objects)
+   0  run secrets left
+```
+
+## Add an environment
+
+To add a `stage` environment, for a `dev` → `stage` → `prod` flow:
+
+1. [Prepare the stage account](#prepare-a-new-account).
+2. Add `config/aws/stage.yaml`, with [`BUCKETS`](../reference/schemas.md#awsconfig.buckets) entries of its own. Bucket names are unique across S3, so each bucket gets a new name.
+3. Add `config/synapse/stage.yaml`, with a project for each bucket.
+4. Add `"stage"` to [`VALID_ENVS`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/utils.py) in [`src/utils.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/utils.py).
+5. Add `.github/workflows/deploy-stage.yaml`, a copy of [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml) that names `stage` and the stage account's role, and a `stage` branch.
+6. [Register the executors](#register-the-executors) for the stage stack.
+7. Promote each change `dev` → `stage` → `prod`.
