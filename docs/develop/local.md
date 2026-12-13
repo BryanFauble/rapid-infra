@@ -104,7 +104,7 @@ OK: batch verify-20261213-065759, run 114 SUCCEEDED, then QC task 1135's run 115
 Then check that no token was left anywhere, with LocalStack's keys and endpoint in the shell ([Check that no token is left](deploy.md#check-that-no-token-is-left)):
 
 ```console
-AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566 \
+AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566 \
   SYNAPSE_AUTH_TOKEN=<the contributor's token> python tools/check_no_token.py --env local
 ```
 
