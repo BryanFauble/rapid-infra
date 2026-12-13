@@ -26,6 +26,7 @@ from src import rddc_sidecar  # noqa: E402
 from src.synapse_template import compile_projects, load_template  # noqa: E402
 from src.utils import load_context_config  # noqa: E402
 
+from dashboard import dashboard  # noqa: E402
 from executor import Executors  # noqa: E402
 from functions import BUILD, RDDC_TARGET, Context, policy_document  # noqa: E402
 from storage import Replication, provider_bucket, secure_bucket  # noqa: E402
@@ -224,6 +225,23 @@ executors = Executors(
     rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
 )
 
+dashboard(
+    name=prefix,
+    region=region,
+    functions=ctx.functions,
+    state_machines=executors.state_machines,
+    state_machine_logs={
+        kind: executors.state_machine_logs[f"{prefix}-{kind}"] for kind in executors.state_machines
+    },
+    queues={"Cleanup DLQ": executors.cleanup_dlq},
+    alarms=ctx.alarms,
+    metrics_namespace=f"{prefix}/Intake",
+    environment=env,
+    max_concurrency=sync["max_concurrency"],
+    explorer=executors.explorer,
+    spans=bool(ctx.telemetry.get("enabled")),
+)
+
 pulumi.export("invokeFunction", executors.invoke.name)
 # The endpointUrl of the rapid-intake and rapid-infra-apply registrations, and the cirro-qc-stub's
 # launchUrl
@@ -234,3 +252,8 @@ pulumi.export("stateMachines", {k: sm.arn for k, sm in executors.state_machines.
 pulumi.export("resultsBucket", results_bucket.bucket)
 pulumi.export("providerBuckets", list(providers))
 pulumi.export("replicaBucket", replication.bucket.bucket)
+pulumi.export(
+    "dashboard",
+    f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}"
+    f"#dashboards/dashboard/{prefix}",
+)
