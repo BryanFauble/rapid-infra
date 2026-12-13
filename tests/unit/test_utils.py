@@ -257,10 +257,12 @@ def test_missing_project_name_rejected():
         ({"AWS_ACCOUNT": "dnt-dev"}, "AWS_ACCOUNT: "),
         # A misspelled key
         ({"SYNC__max_concurency": 5}, r"SYNC: .* \('max_concurency' was unexpected\)"),
-        # Synapse names
+        # The sidecar's sourceId and contributorId patterns, and Synapse names
         ({"BUCKETS__0__source_id": "src/01"}, r"BUCKETS\[0\].source_id: 'src/01' does not match"),
+        ({"BUCKETS__0__source_id": "src-01\n"}, r"BUCKETS\[0\].source_id must match"),
         # A valid RDDC ID that cannot be in the Synapse names it is part of
         ({"BUCKETS__0__source_id": "src:01"}, r"BUCKETS\[0\].source_id: 'src:01' does not match"),
+        ({"BUCKETS__1__contributor_id": ""}, r"BUCKETS\[1\].contributor_id must match"),
         ({"BUCKETS__1__contributor_id": 7}, r"BUCKETS\[1\].contributor_id: 7 is not of type"),
         ({"TELEMETRY__enabled": "true"}, "TELEMETRY.enabled: "),
         ({"TELEMETRY__redact_attributes": "rapid.file.path"}, "TELEMETRY.redact_attributes: "),

@@ -2,6 +2,8 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 # Lambda handlers import their siblings and telemetry.py (which bundling copies in from src/) as
 # top-level modules, as they do in the Lambda bundle, so each of these directories is on sys.path
 ROOT = Path(__file__).parents[1]
@@ -25,3 +27,33 @@ os.environ.update(
     AWS_REGION="us-east-1",
 )
 os.environ.pop("AWS_PROFILE", None)
+
+# receipt.py reads the pinned rddc-sidecar's schema and class table from RDDC_FILES when imported,
+# and runs the validator binary beside them on each sidecar. The first run fetches that commit
+# into a cache; only the tests that run the validator build it, with Docker (validator below)
+sys.path.insert(0, str(ROOT))
+from src import rddc_sidecar  # noqa: E402
+
+if "RDDC_FILES" not in os.environ:
+    os.environ["RDDC_FILES"] = str(
+        rddc_sidecar.data_files(rddc_sidecar.CACHE / rddc_sidecar.linux_target())
+    )
+
+
+@pytest.fixture(scope="session")
+def validator() -> Path:
+    """
+    receipt.VALIDATOR, the pinned validator in RDDC_FILES. When RDDC_FILES is the cache's, the
+    first run builds it with Docker.
+    """
+    files = Path(os.environ["RDDC_FILES"])
+    if files.parent == rddc_sidecar.CACHE:
+        rddc_sidecar.binary(files.name)
+    return files / "rddc-sidecar"
+
+
+def pytest_collection_modifyitems(items):
+    """Every test that runs the validator is an integration test."""
+    for item in items:
+        if "validator" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.integration)

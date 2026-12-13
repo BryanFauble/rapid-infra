@@ -1,13 +1,30 @@
+import functools
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict
 
 import yaml
 
-from src import config_schema
+from src import config_schema, rddc_sidecar
 
 # sandbox and poc: personal test environments, deployed from a laptop; never by CI
 VALID_ENVS = {"dev", "poc", "prod", "sandbox"}
+
+
+@functools.cache
+def _sidecar_ids() -> dict:
+    """
+    Each bucket ID field's pattern. The sidecar's sourceId and contributorId must equal a
+    bucket's source_id and contributor_id, so the bucket's fields must match the pinned RDDC
+    schema's patterns for them. The schema is read on first use, so importing this module
+    fetches nothing.
+    """
+    properties = rddc_sidecar.schema()["properties"]
+    return {
+        field: re.compile(properties[sidecar_field]["pattern"])
+        for field, sidecar_field in (("source_id", "sourceId"), ("contributor_id", "contributorId"))
+    }
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -80,8 +97,8 @@ def _read_file(path: Path) -> Dict[str, Any]:
 def validate_config(config: Dict[str, Any]) -> None:
     """
     Fail the Pulumi program early, naming the offending key, instead of at deploy time: the config
-    must follow the AwsConfig schema (schema/src/), and no two buckets may have the same
-    bucket_name.
+    must follow the AwsConfig schema (schema/src/), no two buckets may have the same bucket_name,
+    and each bucket's source_id and contributor_id must match the pinned RDDC schema's patterns.
     """
     config_schema.check("AwsConfig", config)
     # api_url receives the client secrets and run tokens: plain HTTP only on a local stack
@@ -98,3 +115,8 @@ def validate_config(config: Dict[str, Any]) -> None:
                 f"{where}.bucket_name '{bucket['bucket_name']}' is used by another bucket"
             )
         seen.add(bucket["bucket_name"])
+        for field, pattern in _sidecar_ids().items():
+            if not pattern.fullmatch(bucket[field]):
+                raise ValueError(
+                    f"{where}.{field} must match {pattern.pattern}, got '{bucket[field]}'"
+                )
