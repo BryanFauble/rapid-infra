@@ -6,6 +6,7 @@ import yaml
 from jsonschema import Draft7Validator
 
 import receipt
+import report
 import sync
 from src.config_schema import bundle
 from src.synapse_template import NOTIFY_LISTS, PERMISSIONS, find_refs, load_template
@@ -118,7 +119,7 @@ def test_the_acl_levels_are_the_permissions():
 
 
 def test_the_report_rows_columns_are_the_receipts():
-    assert list(DEFINITIONS["ReportRow"]["properties"]) == receipt._COLUMNS
+    assert list(DEFINITIONS["ReportRow"]["properties"]) == receipt._COLUMNS == report.COLUMNS
 
 
 def test_the_file_annotations_are_the_runs():
@@ -131,3 +132,8 @@ def test_the_file_annotations_are_the_runs():
 
 def test_the_notify_lists_are_the_templates():
     assert list(DEFINITIONS["Notify"]["properties"]) == list(NOTIFY_LISTS)
+
+
+def test_the_outcomes_are_the_reports():
+    outcomes = [value["const"] for value in DEFINITIONS["Outcome"]["oneOf"]]
+    assert outcomes == list(report.RECIPIENTS)

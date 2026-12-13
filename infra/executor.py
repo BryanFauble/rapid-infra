@@ -2,7 +2,8 @@
 The executors (docs/how-it-works/index.md) and what they share.
 
     rapid-intake state machine, started with {taskId, taskRunId, tokenRef, traceparent}, never a
-    token: Prepare → ResolveStorage → SyncFiles (Distributed Map)
+    token: Prepare → ResolveStorage → SyncFiles (Distributed Map) → Finalize, which completes the
+    run in Synapse
 
 An executor's functions read only its own runs' secrets ({prefix}/run/<executorId>/*, the run's
 tokenRef), through the token key.
@@ -196,6 +197,32 @@ class Executors:
             environment=synapse_env,
             statements=read_intake_token,
         )
+        self.finalize = function(
+            ctx,
+            "finalize",
+            handler="finalize.handler",
+            code=sync_code,
+            stage="finalize",
+            timeout=900,
+            memory=sync["finalize_memory_mb"],
+            environment={
+                **synapse_env,
+                **results_env,
+                "METRICS_NAMESPACE": f"{p}/Intake",
+                "ENVIRONMENT": ctx.environment,
+                "SYNAPSE_WEB_URL": synapse["web_url"],
+            },
+            statements=[
+                *read_intake_token,
+                {
+                    "Effect": "Allow",
+                    "Action": ["s3:GetObject", "s3:DeleteObject"],
+                    "Resource": locks,
+                },
+                {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": runs},
+                {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": results_arn},
+            ],
+        )
 
         # -------------------
         # State machines
@@ -222,6 +249,7 @@ class Executors:
             self.prepare,
             self.resolve,
             self.sync,
+            self.finalize,
         ]
         states_policy = aws.iam.RolePolicy(
             "states-policy",
@@ -292,6 +320,7 @@ class Executors:
                 prepare=self.prepare.arn,
                 resolve=self.resolve.arn,
                 sync=self.sync.arn,
+                finalize=self.finalize.arn,
                 bucket=results_bucket.bucket,
             ).apply(lambda a: json.dumps(intake_definition(a, sync, intake_projects))),
             # Every event, for the dashboard's stage timings; never a state's input or output
@@ -322,9 +351,9 @@ def _run_payload(projects: dict) -> dict:
 
 def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
     """
-    The rapid-intake state machine's definition. arns: the prepare, resolve and sync functions'
-    ARNs, and bucket, the results bucket's name. projects: by bucket, the contributorId, notify
-    and dataManagerId of its runs.
+    The rapid-intake state machine's definition. arns: the prepare, resolve, sync and finalize
+    functions' ARNs, and bucket, the results bucket's name. projects: by bucket, the
+    contributorId, notify and dataManagerId of its runs.
     """
     batch_input = {
         k + ".$": v
@@ -346,6 +375,7 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
             "traceparent": "$.traceparent",
         }.items()
     }
+    caught = [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "Finalize"}]
     bucket = arns["bucket"]
     return {
         "Comment": "rapid-intake: one Upload Task run",
@@ -368,18 +398,19 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
                 arns["resolve"],
                 ResultPath="$.storage.activityId",
                 Next="CheckRejected",
+                Catch=caught,
                 Retry=[LAMBDA_RETRY, TASK_RETRY],
             ),
             "CheckRejected": {
                 "Type": "Choice",
                 "Default": "SyncFiles",
-                "Choices": [{"Variable": "$.rejected", "BooleanEquals": True, "Next": "Rejected"}],
+                "Choices": [{"Variable": "$.rejected", "BooleanEquals": True, "Next": "Finalize"}],
             },
-            "Rejected": {"Type": "Succeed"},
             "SyncFiles": {
                 "Type": "Map",
                 "ResultPath": "$.results",
-                "End": True,
+                "Next": "Finalize",
+                "Catch": caught,
                 "MaxConcurrency": sync["max_concurrency"],
                 "ToleratedFailurePercentage": sync["tolerated_failure_percentage"],
                 "ItemReader": {
@@ -408,5 +439,17 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
                     },
                 },
             },
+            "Finalize": _task(
+                arns["finalize"], ResultPath="$.finalize", Retry=[LAMBDA_RETRY], Next="CheckOutcome"
+            ),
+            "CheckOutcome": {
+                "Type": "Choice",
+                "Default": "Synced",
+                "Choices": [
+                    {"Variable": "$.finalize.outcome", "StringEquals": "FAILED", "Next": "Failed"}
+                ],
+            },
+            "Synced": {"Type": "Succeed"},
+            "Failed": {"Type": "Fail", "Error": "SyncFailed", "CausePath": "$.finalize.cause"},
         },
     }

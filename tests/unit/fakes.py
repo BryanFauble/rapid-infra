@@ -6,6 +6,7 @@ executors' front doors call them over HTTP.
 
 import base64
 import copy
+import inspect
 import hashlib
 import io
 import itertools
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 
 from botocore.exceptions import ClientError
 from synapseclient.core.exceptions import SynapseHTTPError
+from synapseclient.models import RecordSet
 
 UPLOAD_TASK = "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties"
 
@@ -413,6 +415,26 @@ class FakeFile:
         w.entities[(self.parent_id, self.name)] = entity
         self._store_annotations(w, entity)
         self.id, self.version_number = entity["id"], 1
+        return self
+
+
+class FakeRecordSet:
+    def __init__(self, **kwargs):
+        # The fakes take only arguments the real models' constructors take
+        inspect.signature(RecordSet).bind(**kwargs)
+        self.kwargs = kwargs
+
+    def store(self, *, synapse_client):
+        # Like RecordSet.store() with create_or_update: find by parent and name, then add a version
+        syn, kwargs = synapse_client, self.kwargs
+        key = (kwargs["parent_id"], kwargs["name"])
+        if key not in syn.entities:
+            syn.entities[key] = {"id": syn.new_id(), "type": "RecordSet", "version": 0}
+        entity = syn.entities[key]
+        entity["version"] += 1
+        syn.record_sets.setdefault(entity["id"], []).append(kwargs)
+        self.id, self.version_number = entity["id"], entity["version"]
+        self.data_file_handle_id = kwargs["data_file_handle_id"]
         return self
 
 

@@ -160,7 +160,7 @@ def _allowed_roles(roles, action, resource) -> set:
 def test_every_function_has_an_errors_alarm_vanta_reads(resources):
     alarms = resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
     functions_ = resources["aws:lambda/function:Function"]
-    assert {fn.name for fn in functions_} >= {"prepare", "resolve-storage", "sync"}
+    assert {fn.name for fn in functions_} >= {"prepare", "sync", "finalize"}
     for fn in functions_:
         matching = [
             a for a in alarms if a.inputs.get("dimensions") == {"FunctionName": fn.inputs["name"]}
@@ -329,7 +329,7 @@ def test_state_machines_never_log_or_define_a_token(resources):
 @pytest.mark.parametrize(
     "secret, readers",
     [
-        (A_RUN_SECRET, ["prepare", "resolve-storage", "sync"]),
+        (A_RUN_SECRET, ["prepare", "resolve-storage", "sync", "finalize"]),
     ],
     ids=["rapid-intake"],
 )
@@ -343,7 +343,7 @@ def test_only_an_executors_functions_may_read_its_run_secrets(
 
 
 def test_only_the_run_functions_may_decrypt_with_the_token_key(roles, function_roles):
-    readers = ["prepare", "resolve-storage", "sync"]
+    readers = ["prepare", "resolve-storage", "sync", "finalize"]
     assert _allowed_roles(roles, "kms:Decrypt", TOKEN_KEY) == {
         function_roles[f"{PREFIX}-{f}"] for f in readers
     }

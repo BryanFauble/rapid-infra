@@ -25,6 +25,8 @@ os.environ.update(
     AWS_ACCESS_KEY_ID="testing",
     AWS_SECRET_ACCESS_KEY="testing",
     RESULTS_BUCKET="results",
+    METRICS_NAMESPACE="rapid/Intake",
+    ENVIRONMENT="dev",
     AWS_REGION="us-east-1",
     # Read by every function that calls Synapse
     SYNAPSE_ENDPOINT="https://repo-prod.dev.sagebase.org",

@@ -14,6 +14,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+import finalize
 import indexer
 import prepare
 import receipt
@@ -1435,6 +1436,37 @@ def test_lock_taken_over_by_another_run_first_is_busy(s3, monkeypatch):
 
     assert run()["busy"] is True
     assert lock_holder(s3) == OTHER
+
+
+FIXTURES = {
+    name: (batch, outcome)
+    for name, batch, _, outcome, _ in make_fixtures.fixtures(
+        BUCKET, SOURCE, CONTRIBUTOR, BATCH, receipt.SUPPORTED_VERSION
+    )
+}
+SCHEMA_FINDINGS = {"files-md5-missing", "files-md5-malformed", "files-content-size-unparseable"}
+
+
+@pytest.mark.parametrize("name", sorted(FIXTURES))
+def test_fixture_batches_get_the_outcomes_expected_md_names(s3, name):
+    (sidecar, files), outcome = FIXTURES[name]
+    # As contribute.py uploads it: to the folder its sidecar's url names
+    if isinstance(sidecar, dict):
+        prefix = sidecar["url"].removeprefix(f"s3://{BUCKET}/")
+    else:  # no url to read: tests only, per EXPECTED.md
+        prefix = f"{SOURCE}/{BATCH}-{name}/"
+    body = sidecar.encode() if isinstance(sidecar, str) else sidecar
+    if name == "reject-sidecar-changed":
+        # Submitted after `good`'s sidecar, as a new version of it, was accepted
+        register(upload(s3, good()[0], {}))
+
+    context = run(upload(s3, body, files, prefix=prefix))
+
+    rejected = name.startswith("reject-") or name in SCHEMA_FINDINGS
+    assert context["rejected"] is rejected
+    assert context["batchId"] == make_fixtures.report_batch_id(sidecar, rejected, BUCKET)
+    receipt_rows = written(s3, "receipt.json")["rows"]
+    assert finalize.outcome(receipt_rows, rejected=rejected, failed=False) == outcome
 
 
 # The RDDC team's own fixture batches (the pinned rddc-sidecar's fixtures/), each drafted by its

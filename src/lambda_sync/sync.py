@@ -1,5 +1,6 @@
 """
-The sync execution's Synapse steps: two handlers in the sync bundle.
+The sync execution's Synapse steps: two handlers in the sync bundle, which also holds finalize.py
+and report.py (Finalize logs in with _synapse() too).
 
 resolve_storage  once per execution, before the Map:
     Input:  the run context (prepare.py): {"runId", "sourceId", "batchId", "sidecarEntityId",
