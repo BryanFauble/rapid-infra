@@ -521,6 +521,7 @@ def _client_secret(executor_id):
     [
         ("rapid-intake", "invoke"),
         ("rapid-infra-apply", "invoke"),
+        ("cirro-qc-stub", "cirro-qc-stub"),
     ],
 )
 def test_only_an_executors_front_door_may_read_its_client_secret(
@@ -532,7 +533,7 @@ def test_only_an_executors_front_door_may_read_its_client_secret(
 
 def test_the_front_doors_are_function_urls_the_subject_token_authenticates(resources):
     urls = {u.inputs["functionName"]: u for u in resources["aws:lambda/functionUrl:FunctionUrl"]}
-    assert set(urls) == {f"{PREFIX}-invoke"}
+    assert set(urls) == {f"{PREFIX}-invoke", f"{PREFIX}-cirro-qc-stub"}
     assert {u.inputs["authorizationType"] for u in urls.values()} == {"NONE"}
     permissions = [
         p.inputs
@@ -558,6 +559,7 @@ def test_only_the_front_doors_and_sync_have_a_reserved_concurrency(resources):
         # poc's SYNC.max_concurrency: every run's Map shares it
         f"{PREFIX}-sync": 20,
         f"{PREFIX}-invoke": executor.FRONT_DOOR_CONCURRENCY,
+        f"{PREFIX}-cirro-qc-stub": executor.FRONT_DOOR_CONCURRENCY,
     }
     assert executor.FRONT_DOOR_CONCURRENCY <= 10
 
