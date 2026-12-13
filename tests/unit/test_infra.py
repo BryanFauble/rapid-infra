@@ -412,6 +412,34 @@ def test_state_machines_never_log_or_define_a_token(resources):
         assert "subjectToken" not in sm.inputs["definition"], name
 
 
+def test_failed_run_email_has_no_execution_input(resources):
+    [target] = [
+        t for t in resources["aws:cloudwatch/eventTarget:EventTarget"] if t.name == "failed-target"
+    ]
+    # Without a transformer, or with input or inputPath, EventBridge sends the whole event
+    assert "input" not in target.inputs and "inputPath" not in target.inputs
+    transformer = target.inputs["inputTransformer"]
+    paths = transformer["inputPaths"].values()
+    assert paths and not [
+        p for p in paths if p in ("$", "$.detail") or p.startswith("$.detail.input")
+    ]
+    # Nor EventBridge's own placeholders for the whole event
+    assert "<aws.events.event" not in transformer["inputTemplate"]
+    # Only these fields, of a run that did not succeed
+    assert transformer["inputPaths"] == {
+        "run": "$.detail.name",
+        "time": "$.time",
+        "status": "$.detail.status",
+        "error": "$.detail.error",
+        "cause": "$.detail.cause",
+        "machine": "$.detail.stateMachineArn",
+        "arn": "$.detail.executionArn",
+    }
+    [rule] = [r for r in resources["aws:cloudwatch/eventRule:EventRule"] if r.name == "failed-rule"]
+    detail = json.loads(rule.inputs["eventPattern"])["detail"]
+    assert detail["status"] == ["FAILED", "TIMED_OUT", "ABORTED"]
+
+
 def test_invoke_may_create_secrets_only_under_the_run_prefix(roles, function_roles):
     invoke = roles[function_roles[f"{PREFIX}-invoke"]]
     creates = [s for s in invoke if _allows([s], "secretsmanager:CreateSecret", A_RUN_SECRET)]

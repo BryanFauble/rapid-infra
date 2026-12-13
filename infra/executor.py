@@ -11,7 +11,8 @@ The executors (docs/how-it-works/index.md) and what they share.
       → rapid-intake state machine: Prepare → ResolveStorage → SyncFiles (Distributed Map) →
         Finalize, which completes the run in Synapse
     Execution stopped (any status) → EventBridge → Cleanup function: completes the run FAILED if
-    nothing completed it, then deletes the run's secret without recovery
+    nothing completed it, then deletes the run's secret without recovery. Failed, timed-out or
+    aborted → the alarm topic, without the input
     Synapse → the cirro-qc-stub function URL, when configured: {subjectToken, input}, a QC run
         of the subject token's run, done in the invocation
 
@@ -594,6 +595,50 @@ class Executors:
             retry_policy={"maximum_retry_attempts": 8, "maximum_event_age_in_seconds": 3600},
         )
         self.stopped_rule = stopped
+
+        # A failed, timed-out or aborted run emails the alarm topic: its name, status, error and
+        # cause, never its input
+        failed = aws.cloudwatch.EventRule(
+            "failed-rule",
+            name=f"{p}-run-failed",
+            description="Email each failed, timed-out or aborted executor run",
+            event_pattern=pulumi.Output.json_dumps(
+                {
+                    "source": ["aws.states"],
+                    "detail-type": ["Step Functions Execution Status Change"],
+                    "detail": {
+                        "stateMachineArn": list(sm_arns.values()),
+                        "status": ["FAILED", "TIMED_OUT", "ABORTED"],
+                    },
+                }
+            ),
+            tags=ctx.tags,
+        )
+        aws.cloudwatch.EventTarget(
+            "failed-target",
+            rule=failed.name,
+            arn=ctx.alarm_topic.arn,
+            input_transformer={
+                "input_paths": {
+                    "run": "$.detail.name",
+                    "time": "$.time",
+                    "status": "$.detail.status",
+                    "error": "$.detail.error",
+                    "cause": "$.detail.cause",
+                    "machine": "$.detail.stateMachineArn",
+                    "arn": "$.detail.executionArn",
+                },
+                # A JSON object, each field a bare value: EventBridge does not escape a value it
+                # puts inside a quoted string
+                "input_template": (
+                    '{"runId": <run>, "stateMachine": <machine>, "time": <time>, '
+                    '"status": <status>, "error": <error>, "cause": <cause>, '
+                    f'"console": "https://{region}.console.aws.amazon.com/states/home?region='
+                    f'{region}#/v2/executions/details/<arn>"}}'
+                ),
+            },
+        )
+        self.failed_rule = failed
 
 
 def _public_url(label: str, fn: aws.lambda_.Function) -> aws.lambda_.FunctionUrl:

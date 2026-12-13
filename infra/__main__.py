@@ -54,7 +54,7 @@ data_tags = {**tags, **(config.get("DATA_STORE_TAGS") or {})}
 buckets = config.get("BUCKETS") or []
 
 # -------------------
-# Alarms: every alarm emails this topic
+# Alarms: every alarm and every failed run emails this topic
 # -------------------
 alarm_topic = aws.sns.Topic("alarms", name=f"{prefix}-alarms", tags=tags)
 aws.sns.TopicPolicy(
@@ -72,6 +72,14 @@ aws.sns.TopicPolicy(
                     "StringEquals": {"aws:SourceAccount": account},
                     "ArnLike": {"aws:SourceArn": f"arn:aws:cloudwatch:{region}:{account}:alarm:*"},
                 },
+            },
+            {
+                "Sid": "FailedRunEmails",
+                "Effect": "Allow",
+                "Principal": {"Service": "events.amazonaws.com"},
+                "Action": "sns:Publish",
+                "Resource": alarm_topic.arn,
+                "Condition": {"StringEquals": {"aws:SourceAccount": account}},
             },
             {
                 "Sid": "DenyInsecureTransport",
