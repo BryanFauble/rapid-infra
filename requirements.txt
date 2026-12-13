@@ -1,1 +1,3 @@
 pyyaml>=6.0
+# The config's schemas (src/config_schema.py)
+jsonschema==4.25.1

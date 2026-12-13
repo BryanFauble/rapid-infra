@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bucket",
+  "description": "A `BUCKETS` entry: a provider's S3 bucket, created by the Pulumi program (`infra/`). The bucket's Synapse project is in `config/synapse/{env}.yaml`.",
+  "type": "object",
+  "properties": {
+    "bucket_name": {
+      "title": "Bucket name",
+      "description": "The S3 bucket's name, unique across S3, following S3's naming rules without dots. `config/synapse/{env}.yaml` refers to the bucket by this name.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
+      "examples": ["rapid-dev-provider-example"]
+    },
+    "data_manager_id": {
+      "title": "Data manager",
+      "description": "The Synapse user ID of the bucket's data manager, written to `owner.txt`. The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user. The data manager then saves the project's Upload Task as its `runAsPrincipalId`, with their own credentials (`tools/data_manager.py`). The intake executor acts as this user too, and accepts a run only when its Upload Task's `runAsPrincipalId` is this user.",
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "examples": ["2000003"]
+    },
+    "source_id": {
+      "title": "Source",
+      "description": "The source the bucket is registered for: every sidecar's `sourceId` must equal it. The Pulumi program checks the ID matches the pinned RDDC sidecar schema's `sourceId` pattern. The source ID labels every file, and names each batch's report. A batch's `batchId` is unique within its source.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9 _.+'()-]{1,256}$",
+      "examples": ["example-source-dev"]
+    },
+    "contributor_id": {
+      "title": "Contributor",
+      "description": "The contributor the bucket is registered for: every sidecar's `contributorId` must equal it. The Pulumi program checks the ID matches the pinned RDDC sidecar schema's `contributorId` pattern. The contributor ID labels every file.",
+      "type": "string",
+      "examples": ["example-contributor-dev"]
+    },
+    "synapse_owners": {
+      "$ref": "#/definitions/Principals",
+      "title": "owner.txt",
+      "description": "The principals in the bucket's `owner.txt`, who may create a Synapse storage location on the bucket. The data manager is always added. Synapse matches a user, or any team the user is in."
+    }
+  },
+  "required": ["bucket_name", "data_manager_id", "source_id", "contributor_id"],
+  "additionalProperties": false
+}
