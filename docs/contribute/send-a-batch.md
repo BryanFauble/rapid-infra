@@ -272,6 +272,7 @@ The run acts for the data manager, `runAs` `3412393`, and its [`submittedBy`][su
 
 Synapse invokes the [`rapid-intake`][executor] executor for the run, and the executor acts for the data manager on that run only ([A run, step by step](../how-it-works/run.md)).
 Synapse holds the run's state, its progress, its message and, at the end, its outcome.
+A running run reports at least every 5 minutes while one of its stages works, even when its message does not change ([The run's progress](../how-it-works/run.md#the-runs-progress)).
 
 1. Read the run in Synapse with the `taskId` and `runId` that [`contribute.py`][contribute-py] printed, through [Synapse's curation task API][task-api]: `GET /curation/task/<taskId>/run/<runId>`. Synapse shows a task's runs only to a principal that can read its project, which [View access](index.md#preconditions) gives.
 2. Wait until the run's state is `COMPLETED`. A larger batch takes longer.
@@ -279,8 +280,10 @@ Synapse holds the run's state, its progress, its message and, at the end, its ou
 
 | Message | What the run is doing |
 |---|---|
-| `prepared: <n> files` | [Prepare](../how-it-works/run.md#prepare) checked the sidecar and its folder, and found `<n>` files to register. |
+| `preparing: checking the sidecar and its folder` | [Prepare](../how-it-works/run.md#prepare) is checking the sidecar and its folder. |
+| `prepared: <n> files` | Prepare checked the sidecar and its folder, and found `<n>` files to register. |
 | `prepared: the sidecar was rejected` | Prepare rejected the batch, and the run goes on to publish the report ([What rejects a batch](checks.md)). |
+| `registering <n> files` | [SyncFiles](../how-it-works/run.md#syncfiles) is registering the batch's `<n>` files. |
 | `publishing the report` | [Finalize](../how-it-works/run.md#finalize) is publishing the batch's [report][report]. |
 | `not run: another run of this batch folder is running` | Another run of the same batch holds its [lock][lock], so this run does nothing, and ends `FAILED` ([Two submissions at once](../how-it-works/run.md#two-submissions-at-once)). |
 

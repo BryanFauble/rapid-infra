@@ -3,8 +3,9 @@ The sync execution's Synapse steps: two handlers in the sync bundle, which also 
 and report.py (Finalize logs in with _synapse() too).
 
 resolve_storage  once per execution, before the Map:
-    Input:  the run context (prepare.py): {"runId", "sourceId", "batchId", "sidecarEntityId",
-            "sidecarEntityVersion", "tokenRef", "rejected", "storage", ...}
+    Input:  the run context (prepare.py): {"runId", "taskId", "taskRunId", "sourceId",
+            "batchId", "sidecarEntityId", "sidecarEntityVersion", "tokenRef", "rejected",
+            "itemCount", "storage", ...}
     Output: the run's storage.activityId: its own new provenance activity, which used the
             submitted sidecar's version; None for a rejected batch. The run context's storage
             (the Upload Task's project, location and folders) is Prepare's.
@@ -12,10 +13,10 @@ resolve_storage  once per execution, before the Map:
 handler          one batch of the Distributed Map (SYNC.files_per_batch files of items.json):
     Input:  {"Items": [{"relativePath", "key", "size", "md5", "contentType"?, "annotations",
                         ...}],
-             "BatchInput": {"runId", "bucket", "prefix", "dataFolderId", "dataStorageLocationId",
-                            "tokenRef", "activityId", "sourceId", "batchId",
-                            "contributorId", "sidecarId", "sidecarVersion",
-                            "submittedBy", "annotationKeys", "traceparent"}}
+             "BatchInput": {"runId", "taskId", "taskRunId", "itemCount", "bucket", "prefix",
+                            "dataFolderId", "dataStorageLocationId", "tokenRef", "activityId",
+                            "sourceId", "batchId", "contributorId", "sidecarId",
+                            "sidecarVersion", "submittedBy", "annotationKeys", "traceparent"}}
     Output: {"results": [{"relativePath", "status": "REGISTERED" | "ERROR", "message",
                           "fileHandleId", "entityId", "error"?}]}, in the order of Items
     Each file is indexed on its own (indexer.index_file), with the MD5, size, content type and
@@ -28,9 +29,14 @@ handler          one batch of the Distributed Map (SYNC.files_per_batch files of
     (indexing is idempotent), then counts it against the map's tolerated failure percentage.
 
 Both log in as the Upload Task's run-as user, with the run's token in the secret tokenRef. Each
-file is an `index file` span, a child of its batch's span (telemetry.py).
+file is an `index file` span, a child of its batch's span (telemetry.py). Each reports
+`registering <itemCount> files` to Synapse when it starts, unless its container reported it less
+than task_run.HEARTBEAT_SECONDS ago, and every HEARTBEAT_SECONDS until it ends (a rejected
+batch's resolve_storage, which does nothing, reports nothing), so the run is never quiet while
+its Map runs.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -80,7 +86,11 @@ _clients = {}
 def resolve_storage(event, _context):
     secret_arn = event["tokenRef"]
     try:
-        activity_id = None if event["rejected"] else _activity(_synapse(secret_arn), event)
+        if event["rejected"]:
+            activity_id = None
+        else:
+            with _heartbeat(event):
+                activity_id = _activity(_synapse(secret_arn), event)
     except Exception:
         _clients.pop(secret_arn, None)
         raise
@@ -117,9 +127,24 @@ def handler(event, _context):
     batch = event["BatchInput"]
     span = trace.get_current_span()
     span.set_attribute("rapid.batch.size", len(event["Items"]))
-    results = [_sync(batch, item) for item in event["Items"]]
+    with _heartbeat(batch):
+        results = [_sync(batch, item) for item in event["Items"]]
     span.set_attributes(telemetry.status_counts(results))
     return {"results": results}
+
+
+def _heartbeat(run: dict):
+    """
+    The run's heartbeat while it registers files (task_run.heartbeat), with the T2 of the run's
+    logged-in client. None for the BatchInput of an execution started before the Map passed each
+    batch the run's IDs: Step Functions runs it on the definition it started with.
+    """
+    if "taskRunId" not in run:
+        return contextlib.nullcontext()
+    token = _synapse(run["tokenRef"]).credentials.secret
+    return task_run.heartbeat(
+        token, run["taskId"], run["taskRunId"], 50, f"registering {run['itemCount']} files"
+    )
 
 
 def _sync(batch: dict, item: dict) -> dict:

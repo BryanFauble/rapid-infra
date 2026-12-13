@@ -328,9 +328,16 @@ def test_good_batch(s3, syn, run_api):
     # and only the folder's listing from S3
     assert syn.logins == [f"token-{SECRET_A}"]
     assert s3.listed == [("list_object_versions", PREFIX)]
-    # Then the run's progress, to Synapse
+    # The run's progress, to Synapse: as Prepare starts, then once it is prepared
     assert run_api.statuses == [
-        (f"/curation/task/{task['taskId']}/run/1", {"progress": 10, "message": "prepared: 3 files"})
+        (
+            f"/curation/task/{task['taskId']}/run/1",
+            {"progress": 0, "message": "preparing: checking the sidecar and its folder"},
+        ),
+        (
+            f"/curation/task/{task['taskId']}/run/1",
+            {"progress": 10, "message": "prepared: 3 files"},
+        ),
     ]
 
 
@@ -844,9 +851,15 @@ def test_a_run_that_is_not_for_its_tasks_sidecar_raises(s3, syn, change, message
 
 
 def assert_rejected(s3, context, *messages):
-    """Rejected: the sidecar row names every issue, and no file is registered."""
+    """
+    Rejected: the sidecar row names every issue, no file is registered, and Prepare's last
+    report says so.
+    """
     assert context["rejected"] is True
     assert context["itemCount"] == 0
+    # The run_api fixture's server
+    _, status = urllib.request.urlopen.__self__.statuses[-1]
+    assert status == {"progress": 10, "message": "prepared: the sidecar was rejected"}
     assert written(s3, "items.json") == []
     issues = written(s3, "receipt.json")["issues"]
     for message in messages:
@@ -1352,7 +1365,7 @@ def test_lock_held_by_a_running_execution_is_busy_and_nothing_else_is_done(
     # The line names the lock's holder by its run ID
     assert _lock_lines(caplog)["batch_busy"]["holder"] == "run-0"
     # Synapse's last word on the run, which Cleanup then completes FAILED
-    [(_, status)] = run_api.statuses
+    [_, (_, status)] = run_api.statuses
     assert status["message"] == "not run: another run of this batch folder is running"
 
 

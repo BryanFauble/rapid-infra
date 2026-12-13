@@ -27,6 +27,9 @@ run that raises is completed FAILED by Cleanup.
 4. Then the check that the stack's state holds no trace of the token.
 5. The run is completed SUCCEEDED in Synapse, which revokes its tokens.
 
+Until then, from the start, the run reports `applying the project's template` to Synapse every
+task_run.HEARTBEAT_SECONDS, so that Synapse never finds it quiet while Pulumi works.
+
 Each Pulumi resource operation is an event on the apply span. The apply_finished line, which the
 dashboard reads, gives the outcome, the project and the operations by kind.
 """
@@ -83,9 +86,17 @@ def handler(event, _context):
 
 
 def _apply(event: dict, invocation: dict, task_id: str) -> dict:
-    span = trace.get_current_span()
     token = task_run.tokens(invocation["tokenRef"])["access_token"]
-    run_path = task_run.path(task_id, invocation["taskRunId"])
+    run_id = invocation["taskRunId"]
+    with task_run.heartbeat(token, task_id, run_id, 50, "applying the project's template"):
+        result = _apply_template(event, token, task_id, run_id)
+    task_run.complete(token, task_id, run_id, "SUCCEEDED")
+    return result
+
+
+def _apply_template(event: dict, token: str, task_id: str, run_id) -> dict:
+    span = trace.get_current_span()
+    run_path = task_run.path(task_id, run_id)
     data_type = task_run.synapse(token, "GET", run_path)["task"]["dataType"]
     bucket = data_type.removeprefix(CONFIG_TASK) if data_type.startswith(CONFIG_TASK) else None
     project = event["projects"].get(bucket)
@@ -159,7 +170,6 @@ def _apply(event: dict, invocation: dict, task_id: str) -> dict:
             **{f"pulumi.ops.{op}": n for op, n in operations.items()},
         }
     )
-    task_run.complete(token, task_id, invocation["taskRunId"], "SUCCEEDED")
     return {"outcome": "SUCCEEDED", "projectId": project_id, "changes": dict(operations)}
 
 

@@ -70,6 +70,14 @@ def validator() -> Path:
     return files / "rddc-sidecar"
 
 
+@pytest.fixture(autouse=True)
+def heartbeats_unreported(monkeypatch):
+    """No report is remembered from an earlier test: task_run.heartbeat skips a recent one."""
+    import task_run
+
+    monkeypatch.setattr(task_run, "_reported", {})
+
+
 def pytest_collection_modifyitems(items):
     """Every test that runs the validator is an integration test."""
     for item in items:

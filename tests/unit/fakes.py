@@ -158,6 +158,7 @@ class FakeSynapse:
 
     def login(self, authToken, silent):
         self.logins.append(authToken)
+        self.credentials = SimpleNamespace(secret=authToken)
 
     def submit(self, parent_id, name, body, user):
         """

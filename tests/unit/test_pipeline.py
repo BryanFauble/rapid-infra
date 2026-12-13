@@ -236,6 +236,8 @@ class Pipeline:
         # The names of Task states (a Map's too) whose Lambda raises instead of running
         self.failing = set()
         self._runs = itertools.count(1)
+        # By handler, the reports its own process made, which task_run.heartbeat remembers
+        self._processes = {}
 
     def describe_execution(self, executionArn):
         if executionArn not in self.statuses:
@@ -339,6 +341,8 @@ class Pipeline:
     def _invoke(self, name, handler, payload):
         """A Lambda invocation: JSON in and out, and an exception the task's error."""
         module, _, function = handler.partition(".")
+        # Each function runs in its own processes, each Map batch in the same one here
+        task_run._reported = self._processes.setdefault(handler, {})
         try:
             if name in self.failing:
                 raise RuntimeError(f"{name} failed")
@@ -623,8 +627,17 @@ def test_a_new_batch_registers_every_file_and_publishes_its_report(pipeline):
     assert message["subject"] == "RAPID intake: succeeded"
     assert f"Run ID: {execution['runId']}" in syn.uploads[message["fileHandleId"]]
     assert locks(pipeline) == []
-    # The run's progress after Prepare and after the Map, then its outcome, with the report's CSV
-    assert [status["progress"] for _, status in pipeline.run_api.statuses] == [10, 90]
+    # The run's progress as each stage starts, and once Prepare is done. ResolveStorage reports
+    # the files to register, and so does the Map's first batch, with the itemCount the Map passes
+    # each batch; the second (SYNC.files_per_batch is 2) starts in the same process within
+    # task_run.HEARTBEAT_SECONDS, so it does not. Then the outcome, with its CSV
+    assert [(s["progress"], s["message"]) for _, s in pipeline.run_api.statuses] == [
+        (0, "preparing: checking the sidecar and its folder"),
+        (10, f"prepared: {len(files)} files"),
+        (50, f"registering {len(files)} files"),
+        (50, f"registering {len(files)} files"),
+        (90, "publishing the report"),
+    ]
     assert pipeline.run_api.completions == [
         (
             execution["run"],

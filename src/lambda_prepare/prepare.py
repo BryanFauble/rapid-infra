@@ -32,7 +32,8 @@ Output, the run context:
 4. List the folder's latest object versions (ListObjectVersions, no object read) and compare
    them with the sidecar's files: one report row per file, with the file's annotations.
 5. Write runs/<runId>/receipt.json and runs/<runId>/items.json to the results bucket, then
-   report the run's progress to Synapse.
+   report the run's progress to Synapse. Until then, Prepare reports that it is preparing when
+   it starts and every task_run.HEARTBEAT_SECONDS, so that Synapse never finds the run quiet.
 
 sidecarId (the sidecar's @id) and sidecarVersion, with sourceId, batchId and contributorId,
 are annotations on every file the run indexes; sidecarId and sidecarVersion are None for a
@@ -96,9 +97,21 @@ class InvalidSidecarError(Exception):
 
 @telemetry.traced("prepare")
 def handler(event, _context):
-    span = trace.get_current_span()
     invocation = event["invocation"]
     token = task_run.tokens(invocation["tokenRef"])["access_token"]
+    task_id, run_id = invocation["taskId"], invocation["taskRunId"]
+    with task_run.heartbeat(
+        token, task_id, run_id, 0, "preparing: checking the sidecar and its folder"
+    ):
+        context, message = _prepare(event, token)
+    task_run.status(token, task_id, run_id, 10, message)
+    return context
+
+
+def _prepare(event: dict, token: str) -> tuple[dict, str]:
+    """The run context, and the message Prepare reports with it."""
+    span = trace.get_current_span()
+    invocation = event["invocation"]
     syn = _synapse(token)
     task_id, task_run_id = invocation["taskId"], invocation["taskRunId"]
     run_context = syn.restGET(task_run.path(task_id, task_run_id))
@@ -162,10 +175,7 @@ def handler(event, _context):
     if not taken:
         span.set_attribute("rapid.busy", True)
         logger.info(_lock_line("batch_busy", event["executionArn"], bucket, prefix, holder))
-        task_run.status(
-            token, task_id, task_run_id, 10, "not run: another run of this batch folder is running"
-        )
-        return {**context, "busy": True}
+        return {**context, "busy": True}, "not run: another run of this batch folder is running"
 
     issues += receipt.folder_issues(bucket, prefix)
     if doc is not None:
@@ -255,14 +265,9 @@ def handler(event, _context):
             }
         )
     )
-    task_run.status(
-        token,
-        task_id,
-        task_run_id,
-        10,
-        "prepared: the sidecar was rejected" if rejected else f"prepared: {len(items)} files",
+    return context, (
+        "prepared: the sidecar was rejected" if rejected else f"prepared: {len(items)} files"
     )
-    return context
 
 
 def _synapse(token: str) -> synapseclient.Synapse:

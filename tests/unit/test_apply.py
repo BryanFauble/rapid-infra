@@ -139,7 +139,11 @@ def test_handler_with_a_user_who_is_not_the_buckets_data_manager_is_refused(pulu
     # The run's task and user are read with the token in the run's secret, which SynapseServer
     # requires
     assert pulumi.secret_reads == [TOKEN_REF]
-    assert [r.full_url.rpartition("/v1")[2] for r in synapse.requests] == [RUN, "/userProfile"]
+    assert [r.full_url.rpartition("/v1")[2] for r in synapse.requests] == [
+        f"{RUN}/status",
+        RUN,
+        "/userProfile",
+    ]
     assert pulumi.stacks == [] and pulumi.built == [] and synapse.completions == []
     assert "SYNAPSE_AUTH_TOKEN" not in os.environ
 
@@ -158,6 +162,22 @@ def test_handler_completes_the_run_after_the_checks(pulumi, synapse):
     apply.handler(_event(), None)
 
     assert synapse.completions == [(RUN, {"outcome": "SUCCEEDED"})]
+
+
+def test_handler_reports_the_run_applying_then_completes_it(pulumi, synapse):
+    # call under test
+    apply.handler(_event(), None)
+
+    # Every task_run.HEARTBEAT_SECONDS too while Pulumi works (test_task_run.py)
+    assert synapse.statuses == [
+        (RUN, {"progress": 50, "message": "applying the project's template"})
+    ]
+    assert [r.full_url.rpartition("/v1")[2] for r in synapse.requests] == [
+        f"{RUN}/status",
+        RUN,
+        "/userProfile",
+        f"{RUN}/complete",
+    ]
 
 
 @pytest.mark.parametrize("status", [401, 409])

@@ -301,6 +301,11 @@ edit_delete:
 | <a id="notify.failure"></a>`failure` | [Principals](#principals) | **Failure.** Messaged about a failed run ([`FAILED`](#outcome.failed)), and a batch with findings. |
 | <a id="notify.success"></a>`success` | [Principals](#principals) | **Success.** Messaged about a run that registered every file ([`SUCCEEDED`](#outcome.succeeded)), and a batch with findings. |
 
+???+ note "Details"
+
+    [`failure`](#notify.failure)
+    :   Its first principal, teams first, is also the Upload Task's `onErrorNotifyPrincipalId`, whom Synapse messages, as the data manager, about a run that needs attention and has lost its tokens.
+
 Example:
 
 ```yaml

@@ -10,7 +10,8 @@ Output: {"outcome": "SUCCEEDED" | "SUCCEEDED_WITH_FINDINGS" | "FAILED"}, and a F
         "cause" (failure_cause), the Fail state's cause
 
 Every run, rejected and failed runs included, first reports its progress to Synapse, then
-publishes its report, logged in as the Upload Task's run-as user (the run's token in tokenRef).
+publishes its report, logged in as the Upload Task's run-as user (the run's token in tokenRef);
+it reports its progress again every task_run.HEARTBEAT_SECONDS until its outcome is written.
 It also deletes each provenance activity that no file links to: the run's own, and any earlier
 activity that the run's in-place updates left without a file. An error while publishing is
 logged and fails the run, and the lock is still released.
@@ -69,15 +70,15 @@ def handler(event, _context):
     task_id, run_id = event["taskId"], event["taskRunId"]
     try:
         token = task_run.tokens(event["tokenRef"])["access_token"]
-        task_run.status(token, task_id, run_id, 90, "publishing the report")
-        rows, failed_batches = report_rows(event)
-        failed = "error" in event
-        published, report_error = _publish(event, rows, failed=failed)
-        failed = failed or report_error is not None
-        result = {"outcome": outcome(rows, rejected=event["rejected"], failed=failed)}
-        if result["outcome"] == "FAILED":
-            result["cause"] = failure_cause(event, rows, failed_batches, report_error)
-        write_outcome(event, rows, result, published)
+        with task_run.heartbeat(token, task_id, run_id, 90, "publishing the report"):
+            rows, failed_batches = report_rows(event)
+            failed = "error" in event
+            published, report_error = _publish(event, rows, failed=failed)
+            failed = failed or report_error is not None
+            result = {"outcome": outcome(rows, rejected=event["rejected"], failed=failed)}
+            if result["outcome"] == "FAILED":
+                result["cause"] = failure_cause(event, rows, failed_batches, report_error)
+            write_outcome(event, rows, result, published)
     finally:
         release_lock(event["bucket"], event["prefix"], event["executionArn"])
     trace.get_current_span().set_attributes(

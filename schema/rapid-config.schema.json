@@ -485,7 +485,7 @@
         "failure": {
           "$ref": "#/definitions/Principals",
           "title": "Failure",
-          "description": "Messaged about a failed run (`FAILED`), and a batch with findings."
+          "description": "Messaged about a failed run (`FAILED`), and a batch with findings. Its first principal, teams first, is also the Upload Task's `onErrorNotifyPrincipalId`, whom Synapse messages, as the data manager, about a run that needs attention and has lost its tokens."
         },
         "success": {
           "$ref": "#/definitions/Principals",

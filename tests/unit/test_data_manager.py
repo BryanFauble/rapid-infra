@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+import executor
+import task_run
+
 sys.path.insert(0, str(Path(__file__).parents[2] / "tools"))
 import data_manager  # noqa: E402
 
@@ -118,6 +121,7 @@ def test_upload_task_saves_the_projects_task_on_what_apply_set_up(syn):
         "sidecarSchemaId": "example.org-Sidecar-1.0.0",
         "executorId": "rapid-intake",
         "runAsPrincipalId": DATA_MANAGER,
+        "heartbeatSeconds": data_manager.UPLOAD_HEARTBEAT_SECONDS,
         "nextTaskTemplate": {
             "dataType": "qc:${sourceId}:${batchId}",
             "executorId": "cirro-qc-stub",
@@ -129,6 +133,32 @@ def test_upload_task_saves_the_projects_task_on_what_apply_set_up(syn):
         "upload:example-source-poc",
         "2000001",
     )
+
+
+def test_the_upload_tasks_error_contact_is_the_first_of_its_failure_list(syn):
+    project = {
+        "name": PROJECT,
+        "sidecar_schema_id": "example.org-Sidecar-1.0.0",
+        "notify": {"failure": {"team_ids": [1000005], "user_ids": [2000002]}},
+    }
+
+    # call under test
+    task = data_manager.upload_task(syn, project, "src-01", DATA_MANAGER)
+
+    assert task["taskProperties"]["onErrorNotifyPrincipalId"] == "1000005"
+
+
+def test_the_upload_tasks_heartbeat_outlasts_a_run_waiting_for_sync_slots():
+    retry = executor.THROTTLE_RETRY
+    # Step Functions waits IntervalSeconds, then BackoffRate times longer before each next retry,
+    # at most MaxDelaySeconds: about 31 minutes in all
+    waits = [
+        min(retry["IntervalSeconds"] * retry["BackoffRate"] ** n, retry["MaxDelaySeconds"])
+        for n in range(retry["MaxAttempts"])
+    ]
+    # After up to an interval of quiet before its batches wait (task_run.heartbeat)
+    quiet = task_run.HEARTBEAT_SECONDS + sum(waits)
+    assert quiet < data_manager.UPLOAD_HEARTBEAT_SECONDS <= 86400
 
 
 def test_saving_a_task_again_updates_the_one_of_its_data_type(syn):

@@ -5,14 +5,19 @@ telemetry.py is. Plain urllib, since the Invoke bundle has no synapseclient.
 
 tokens() reads the run's tokens from its secret (tokenRef). synapse() is a call to Synapse's
 API with the run's access token (T2) and the current span's traceparent; status() reports the
-run's progress and complete() its outcome.
+run's progress, heartbeat() reports it again and again while a stage works, and complete() its
+outcome.
 
 No function here logs or records a token, and no error it raises carries one.
 """
 
+import contextlib
+import contextvars
 import json
 import logging
+import math
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +34,13 @@ SYNAPSE = os.environ["SYNAPSE_ENDPOINT"]
 TIMEOUT = 10
 # A complete that Synapse answers with 429 or 5xx, or not at all, is tried this many times in all
 COMPLETE_ATTEMPTS = 3
+# Synapse moves a RUNNING run that reports nothing for its task's heartbeatSeconds (default and
+# minimum 600) to NEEDS_ATTENTION and revokes its tokens: report every 4 minutes, so each report
+# lands within 5 minutes, half of that
+HEARTBEAT_SECONDS = 240
+# When this process last reported each (run, message), so that a warm Sync container reports
+# once an interval, not once a Map batch
+_reported = {}
 
 
 class SynapseError(Exception):
@@ -83,6 +95,7 @@ def status(access_token: str, task_id, run_id, progress: int, message: str) -> N
             f"{path(task_id, run_id)}/status",
             {"progress": progress, "message": message},
         )
+        _reported[run_id, message] = time.monotonic()
     except Exception as e:
         logger.warning(
             json.dumps(
@@ -94,6 +107,38 @@ def status(access_token: str, task_id, run_id, progress: int, message: str) -> N
                 }
             )
         )
+
+
+@contextlib.contextmanager
+def heartbeat(access_token: str, task_id, run_id, progress: int, message: str):
+    """
+    Report the run's progress every HEARTBEAT_SECONDS until the block ends, the first time now,
+    unless this process made the same report for the run less than HEARTBEAT_SECONDS ago: then
+    HEARTBEAT_SECONDS after that one. Each report only reads T2 and carries the block's trace.
+    The last one has ended when the block has, so a status reported after the block is the
+    run's latest.
+    """
+    since = time.monotonic() - _reported.get((run_id, message), -math.inf)
+    if since >= HEARTBEAT_SECONDS:
+        status(access_token, task_id, run_id, progress, message)
+        since = 0
+    stop = threading.Event()
+
+    def beat():
+        wait = HEARTBEAT_SECONDS - since
+        while not stop.wait(wait):
+            status(access_token, task_id, run_id, progress, message)
+            wait = HEARTBEAT_SECONDS
+
+    # A daemon, stopped before the handler returns: Lambda freezes the process then, and a thread
+    # still beating would beat for this run in the container's next invocation
+    thread = threading.Thread(target=contextvars.copy_context().run, args=(beat,), daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
 
 
 def complete(

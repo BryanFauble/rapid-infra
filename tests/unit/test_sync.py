@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import urllib.request
 from types import SimpleNamespace
 
 import httpx
@@ -17,6 +18,7 @@ import sync
 import task_run
 import telemetry
 from report import MESSAGE_RETRY
+from tests.unit.fakes import SynapseServer
 
 SECRET_A, SECRET_B = "arn:secret:1234567", "arn:secret:7654321"
 BROKEN = "arn:secret:broken"
@@ -28,6 +30,17 @@ REGISTERED = {
     "fileHandleId": "7",
     "entityId": "syn9.1",
 }
+# The run in Synapse, and how many files it registers
+TASK_ID, TASK_RUN_ID, ITEM_COUNT = 42, 7, 3
+RUN = f"/curation/task/{TASK_ID}/run/{TASK_RUN_ID}"
+
+
+@pytest.fixture(autouse=True)
+def run_api(monkeypatch):
+    """Synapse's run API, as task_run calls it with SECRET_A's token: each status reported."""
+    server = SynapseServer({}, access_token=f"pat-{SECRET_A}")
+    monkeypatch.setattr(urllib.request, "urlopen", server.urlopen)
+    return server
 
 
 @pytest.fixture(autouse=True)
@@ -37,10 +50,12 @@ def env(monkeypatch):
         "login": [],
         "index": [],
         "activities": [],
+        "secret_reads": [],
     }
 
     class FakeSecrets:
         def get_secret_value(self, SecretId):
+            calls["secret_reads"].append(SecretId)
             return {"SecretString": json.dumps({"access_token": f"pat-{SecretId}"})}
 
     class FakeSynapse:
@@ -56,6 +71,7 @@ def env(monkeypatch):
             if authToken == f"pat-{BROKEN}":
                 raise RuntimeError("Synapse 503")
             self.pat = authToken
+            self.credentials = SimpleNamespace(secret=authToken)
 
     def fake_create_activity(syn, **kwargs):
         calls["activities"].append((syn.pat, kwargs))
@@ -94,6 +110,9 @@ def _batch(*paths, secret_arn=SECRET_A):
         ],
         "BatchInput": {
             "runId": "run-2",
+            "taskId": TASK_ID,
+            "taskRunId": TASK_RUN_ID,
+            "itemCount": ITEM_COUNT,
             "bucket": "provider-a",
             "prefix": "src-01/b-01/",
             "batchId": "b-01",
@@ -118,6 +137,9 @@ def _prepared(**changes):
     """Part of Prepare's run context."""
     return {
         "runId": "run-2",
+        "taskId": TASK_ID,
+        "taskRunId": TASK_RUN_ID,
+        "itemCount": ITEM_COUNT,
         "bucket": "provider-a",
         "prefix": "src-01/b-01/",
         "sidecarKey": "src-01/b-01/my batch_sidecar.json",
@@ -168,9 +190,44 @@ def test_resolve_storage_makes_a_new_activity_for_every_run(env):
     ]
 
 
-def test_resolve_storage_makes_no_activity_for_a_rejected_batch(env):
+def test_resolve_storage_makes_no_activity_for_a_rejected_batch(env, run_api):
     assert sync.resolve_storage(_prepared(rejected=True), None) is None
     assert env["activities"] == []
+    assert run_api.statuses == []
+
+
+def test_resolve_storage_reports_the_run_registering_its_files(env, run_api):
+    # call under test
+    sync.resolve_storage(_prepared(), None)
+
+    assert run_api.statuses == [(RUN, {"progress": 50, "message": "registering 3 files"})]
+
+
+def test_a_containers_batches_report_the_run_registering_its_files_once_an_interval(env, run_api):
+    # A Map runs many batches, one after another in each warm container
+    for paths in (["1.csv", "2.csv"], ["3.csv"]):
+        # call under test
+        sync.handler(_batch(*paths), None)
+
+    # The second started within task_run.HEARTBEAT_SECONDS of the first's report
+    assert run_api.statuses == [(RUN, {"progress": 50, "message": "registering 3 files"})]
+    # Each report with the logged-in client's T2: the run's secret is read once, to log in
+    assert env["secret_reads"] == [SECRET_A]
+
+
+def test_a_batch_of_an_execution_started_before_the_map_passed_the_runs_ids_reports_nothing(
+    env, run_api
+):
+    # The definition an execution started with runs it to the end, on the new code
+    batch = _batch("1.csv")
+    for key in ("taskId", "taskRunId", "itemCount"):
+        del batch["BatchInput"][key]
+
+    # call under test
+    result = sync.handler(batch, None)
+
+    assert [r["status"] for r in result["results"]] == ["REGISTERED"]
+    assert run_api.statuses == []
 
 
 def test_resolve_storage_error_resets_login(env):

@@ -60,6 +60,7 @@ flowchart TB
 - **No data file is read** ([The executors' own access](access.md#the-executors-own-access)).
 - **Every run that is not busy ends in Finalize.** [ResolveStorage](#resolvestorage) and [SyncFiles](#syncfiles) each hand an error that their retries do not clear to Finalize, which records the outcome and releases the lock. Only an error in Prepare, a timeout or a stop skips Finalize.
 - **Every run is completed in Synapse**, by Finalize or else by [Cleanup](#cleanup), so no run stays `RUNNING`.
+- **A running run reports at least every 5 minutes while a stage works** ([The run's progress](#the-runs-progress)), so Synapse never takes it for one that stopped.
 - **No token outlives its run.** Cleanup deletes the run's token secret once the execution stops, however it stopped.
 - **A rejection is not a failure** ([A rejection is a successful run](#a-rejection-is-a-successful-run)).
 - **A failed run raises an alarm.** An EventBridge rule publishes every execution that fails, times out or is stopped to the [alarm topic](observability.md#alarms), with its run ID and error, and without its input.
@@ -73,6 +74,7 @@ flowchart TB
 3. It runs every check of the sidecar and its folder ([What rejects a batch](../contribute/checks.md)), and compares the sidecar with the one that the folder's registered files were generated from, which the files' provenance names in Synapse.
 4. It lists the folder's latest object versions, without reading any object, and compares them with the sidecar's files.
 5. It writes the receipt and the items, and reports `prepared: <n> files`, or `prepared: the sidecar was rejected`, to Synapse.
+   Until then it reports `preparing: checking the sidecar and its folder` ([The run's progress](#the-runs-progress)).
 
 An issue with the sidecar or its folder rejects the whole batch.
 A problem with one file is a finding on that file's report row, and stops only that file ([SyncFiles](#syncfiles)).
@@ -139,7 +141,7 @@ The project, its storage location and its folders are already in the run context
 The Map groups the files into Map batches of [`SYNC.files_per_batch`](../reference/schemas.md#sync.files_per_batch) (25 by default), and runs up to [`SYNC.max_concurrency`](../reference/schemas.md#sync.max_concurrency) (20) [Sync](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/sync.py) invocations at once ([Limits](index.md#limits)).
 The Map writes each Map batch's results to [`runs/<runId>/map/`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py) in the [results bucket](../reference/glossary.md#results-bucket), where [Finalize](#finalize) reads them.
 
-Each Sync invocation acts for the data manager with the run's token, and registers each file of its Map batch with [`index_file`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py).
+Each Sync invocation acts for the data manager with the run's token, reports `registering <n> files` to Synapse ([The run's progress](#the-runs-progress)), and registers each file of its Map batch with [`index_file`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py).
 For each file, Sync creates the Synapse folders of the file's path under the project's `data` folder, and creates or updates the Synapse file.
 A file that fails is [`ERROR`](../reference/schemas.md#filestatus.error) without stopping the others.
 
@@ -180,6 +182,34 @@ Cleanup completes the run [`FAILED`](../reference/schemas.md#outcome.failed) if 
 
 - **Why.** A Step Functions catch misses a timeout and a stop, and Prepare's own errors. One rule on every stopped execution leaves no run `RUNNING` and no token behind.
 - **Cost.** A run that Prepare turned away as busy, or that failed before Finalize, has the outcome [`FAILED`](../reference/schemas.md#outcome.failed) and no report of its own.
+
+## The run's progress { #the-runs-progress }
+
+Synapse moves a `RUNNING` run that reports nothing for its task's `heartbeatSeconds`, 600 to 86,400 seconds and 600 when the task leaves it out, to `NEEDS_ATTENTION`, and revokes its tokens.
+So each stage reports the run's progress when it starts, and again every 4 minutes until it ends ([`task_run.heartbeat`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/task_run.py)).
+A report only reads the run's access token, and nothing refreshes it.
+
+| Stage | Progress | Message |
+|---|---|---|
+| [Prepare](#prepare) | 0, then 10 | `preparing: checking the sidecar and its folder`, then `prepared: <n> files`, `prepared: the sidecar was rejected` or `not run: another run of this batch folder is running` |
+| [ResolveStorage](#resolvestorage), unless the batch is rejected, and each [Sync](#syncfiles) invocation | 50 | `registering <n> files` |
+| [Finalize](#finalize) | 90 | `publishing the report`, until the run's outcome is written |
+| The apply executor's Apply | 50 | `applying the project's template`, until Synapse matches the template |
+| [cirro-qc-stub](#the-next-task) | 50 | `checking <input> of run <runId> of task <taskId>`, within its 30-second invocation |
+
+- **Why every 4 minutes.** Prepare and Finalize of a large batch, a slow Map batch and an apply can each hold a run for up to 15 minutes, a Lambda invocation's limit.
+  A report every 4 minutes keeps within 5 minutes, half of Synapse's least `heartbeatSeconds`, 600, so one late report does not stop the run.
+- **One report per container, not per Map batch.** A Sync invocation skips its first report when its container made the same report for the run less than 4 minutes before, and reports 4 minutes after that one instead.
+  So the reports grow with the run's time and Sync's concurrency, not with its files.
+- **The Upload Task's `heartbeatSeconds` is 2,700 seconds, 45 minutes** ([`UPLOAD_HEARTBEAT_SECONDS`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py)).
+  A run whose Map batches all wait for a Sync slot reports nothing while they wait, for up to about 31 minutes ([`THROTTLE_RETRY`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py)), after up to 4 minutes of quiet before them.
+  45 minutes outlasts both, so Synapse never takes a queued run for one that stopped.
+  The other tasks keep Synapse's default, 600 seconds, since none of their stages waits.
+
+> **Note.** Every run's Map shares Sync's [`SYNC.max_concurrency`](../reference/schemas.md#sync.max_concurrency) invocations.
+> A run whose Map batches all wait for slots that other runs hold gives up after about 31 minutes, and is [`FAILED`](../reference/schemas.md#outcome.failed) with its report.
+> Submit the sidecar again once the other runs are done.
+> With [`SYNC.tolerated_failure_percentage`](../reference/schemas.md#sync.tolerated_failure_percentage) above 0, the Map starts more batches after one gives up, and they wait again: a run that stays queued past 45 minutes goes to `NEEDS_ATTENTION`, with no report.
 
 ## The next task { #the-next-task }
 

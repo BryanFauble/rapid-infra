@@ -297,6 +297,7 @@ python tools/data_manager.py --env <env> --bucket <bucket_name> upload-task
 
 **Result:** the script prints the task, whose `taskId` each contributor submits to.
 The task names the project's storage location and its folders, found by their names, the sidecar schema, the intake executor, the data manager as its run-as user, and the project's [`assignee`](../reference/schemas.md#project.assignee) and [`next_task_template`](../reference/schemas.md#project.next_task_template).
+It also sets `heartbeatSeconds` to 2,700 ([The run's progress](../how-it-works/run.md#the-runs-progress)), and `onErrorNotifyPrincipalId` to the first principal of the project's [`notify.failure`](../reference/schemas.md#notify.failure), when it lists one.
 Synapse saves a task's run-as user only from that user's own credentials, so no executor saves it.
 
 **Example:**
@@ -307,7 +308,7 @@ $ SYNAPSE_AUTH_TOKEN=<the data manager's token> python tools/data_manager.py --e
  "taskProperties": {"concreteType": "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties",
   "sourceId": "example-source-local", "dataStorageLocationId": 3, "dataFolderId": "syn9602624",
   "submissionsFolderId": "syn9602622", "reportFolderId": "syn9602623", "sidecarSchemaId": "rapid.local-Sidecar-1.0.0",
-  "executorId": "rapid-intake", "runAsPrincipalId": 3412393,
+  "executorId": "rapid-intake", "runAsPrincipalId": 3412393, "heartbeatSeconds": 2700,
   "nextTaskTemplate": {"dataType": "qc:${sourceId}:${batchId}", "executorId": "cirro-qc-stub"}}, ...}
 ```
 

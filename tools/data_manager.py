@@ -13,7 +13,10 @@ apply: the bucket's config task in the environment's control_project_id (config/
     prints. Run it again after each change to the bucket's config.
 upload-task: once the apply run has set up the project, its Upload Task, which the intake
     executor runs: on the project's storage location and folders, found by their names, and with
-    the project's config. Prints the task, whose ID contributors submit to (tools/contribute.py).
+    the project's config. Its heartbeatSeconds (UPLOAD_HEARTBEAT_SECONDS) outlasts a run waiting
+    for Sync slots, and its onErrorNotifyPrincipalId, whom Synapse messages with the run-as user
+    when a run needs attention, is the first principal of the project's notify.failure, teams
+    first. Prints the task, whose ID contributors submit to (tools/contribute.py).
 
 Each saves a new task, or updates the one of the same dataType in its project, run as the user
 who runs this, who must be the bucket's data_manager_id. The Synapse stack is the environment's
@@ -35,6 +38,7 @@ from src.synapse_template import (  # noqa: E402
     DATA_FOLDER,
     DEFAULT_SUBMISSIONS_FOLDER,
     REPORT_FOLDER,
+    ids,
     load_template,
     parse_ref,
 )
@@ -45,6 +49,12 @@ INSTRUCTIONS = (
     "Upload each batch's files to its folder of the bucket with STS credentials from the sts "
     "folder, then submit its sidecar."
 )
+# The Upload Task's heartbeatSeconds, in Synapse's 600 to 86400. A run whose Map batches all wait
+# for Sync slots that other runs hold reports nothing until a batch starts or THROTTLE_RETRY
+# (infra/executor.py) gives up, about 31 minutes, after up to 4 minutes of quiet before them
+# (task_run.HEARTBEAT_SECONDS). Synapse's default 600 would revoke the queued run's tokens first,
+# so the run would end with no report
+UPLOAD_HEARTBEAT_SECONDS = 2700
 
 
 def config_task(control_project_id: str, bucket_name: str, run_as: int) -> dict:
@@ -82,7 +92,13 @@ def upload_task(syn, project: dict, source_id: str, run_as: int) -> dict:
         "sidecarSchemaId": project["sidecar_schema_id"],
         "executorId": "rapid-intake",
         "runAsPrincipalId": run_as,
+        "heartbeatSeconds": UPLOAD_HEARTBEAT_SECONDS,
     }
+    # A run that needs attention has lost its tokens, so rapid-infra cannot message its failure
+    # list: Synapse messages this one principal of it, as the run-as user
+    failure = ids((project.get("notify") or {}).get("failure") or {})
+    if failure:
+        properties["onErrorNotifyPrincipalId"] = str(failure[0])
     next_task = project.get("next_task_template")
     if next_task:
         properties["nextTaskTemplate"] = {
