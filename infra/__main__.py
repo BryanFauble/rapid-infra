@@ -17,9 +17,12 @@ sys.path.insert(0, str(ROOT))
 import pulumi  # noqa: E402
 import pulumi_aws as aws  # noqa: E402
 
+from src import rddc_sidecar  # noqa: E402
+from src.synapse_template import compile_projects, load_template  # noqa: E402
 from src.utils import load_context_config  # noqa: E402
 
-from functions import Context, policy_document  # noqa: E402
+from executor import Executors  # noqa: E402
+from functions import RDDC_TARGET, Context, policy_document  # noqa: E402
 from storage import Replication, provider_bucket, secure_bucket  # noqa: E402
 
 REPLICA_REGION = "us-west-2"
@@ -27,6 +30,7 @@ REPLICA_REGION = "us-west-2"
 env = pulumi.get_stack()
 stack_config = pulumi.Config("rapid")
 config = load_context_config(env, config_dir=str(ROOT / "config/aws"))
+template = load_template(ROOT / f"config/synapse/{env}.yaml")
 account = aws.get_caller_identity().account_id
 region = aws.get_region().region
 if config.get("AWS_ACCOUNT") and account != config["AWS_ACCOUNT"]:
@@ -128,6 +132,17 @@ for b in buckets:
         tags=data_tags,
     )
 
+executors = Executors(
+    ctx,
+    sync=sync,
+    synapse=config["SYNAPSE"],
+    projects=compile_projects(template, buckets),
+    provider_buckets=providers,
+    results_bucket=results_bucket,
+    rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
+)
+
+pulumi.export("stateMachines", {k: sm.arn for k, sm in executors.state_machines.items()})
 pulumi.export("resultsBucket", results_bucket.bucket)
 pulumi.export("providerBuckets", list(providers))
 pulumi.export("replicaBucket", replication.bucket.bucket)

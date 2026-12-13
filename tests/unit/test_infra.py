@@ -7,11 +7,16 @@ import asyncio
 import json
 import runpy
 from collections import defaultdict
+from fnmatch import fnmatchcase
 from pathlib import Path
 from types import SimpleNamespace
 
 import pulumi
 import pytest
+
+import executor
+import functions
+from src import rddc_sidecar
 
 ROOT = Path(__file__).parents[2]
 ACCOUNT, REGION = "111111111111", "us-east-1"
@@ -20,6 +25,13 @@ SYNAPSE_ACCOUNTS = ["222222222222", "333333333333"]
 PREFIX = "rapid-poc"
 PROVIDER = f"{PREFIX}-provider-{ACCOUNT}"
 REPLICA = f"{PREFIX}-replica-{ACCOUNT}"
+RUN_SECRETS = f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/run/*"
+# An intake run's secret, as Invoke names it
+A_RUN_SECRET = f"{RUN_SECRETS[:-1]}rapid-intake/7-0a1b2c3d-AbCdEf"
+# The mocks' ARN of the run secrets' KMS key
+TOKEN_KEY = f"arn:aws:kms:{REGION}:{ACCOUNT}:key:token-key"
+# What rddc_sidecar.prepare_files() writes, and the Prepare bundle carries
+RDDC_FILES = {"rddc-sidecar", "rddc_sidecar.schema.json", "rddc_classes.json"}
 
 
 class Mocks(pulumi.runtime.Mocks):
@@ -57,22 +69,44 @@ class Mocks(pulumi.runtime.Mocks):
 
 
 @pytest.fixture(scope="module")
-def resources():
+def built():
+    """The program's bundles, {name: files}, and the targets it prepares rddc-sidecar for."""
+    return SimpleNamespace(bundles={}, rddc_targets=[])
+
+
+@pytest.fixture(scope="module")
+def resources(tmp_path_factory, built):
     """{type: [resource]} of everything the poc stack's program creates."""
     mocks = Mocks()
+    build, rddc = tmp_path_factory.mktemp("build"), tmp_path_factory.mktemp("rddc")
+    for name in RDDC_FILES:
+        (rddc / name).write_text(name)
 
     def run_program():
         runpy.run_path(str(ROOT / "infra/__main__.py"))
 
-    # Pulumi's runtime needs a current event loop, which an earlier asyncio.run() unsets
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        pulumi.runtime.set_mocks(mocks, project="rapid-infra", stack="poc", preview=False)
-        pulumi.runtime.test(run_program)()
-    finally:
-        asyncio.set_event_loop(None)
-        loop.close()
+    def fake_bundle(name, requirements, files):
+        built.bundles[name] = files
+        return pulumi.AssetArchive({})
+
+    def fake_prepare_files(target):
+        built.rddc_targets.append(target)
+        return rddc
+
+    with pytest.MonkeyPatch.context() as mp:
+        # No uv install or rddc-sidecar download
+        mp.setattr(functions, "BUILD", build)
+        mp.setattr(executor, "bundle", fake_bundle)
+        mp.setattr(rddc_sidecar, "prepare_files", fake_prepare_files)
+        # Pulumi's runtime needs a current event loop, which an earlier asyncio.run() unsets
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            pulumi.runtime.set_mocks(mocks, project="rapid-infra", stack="poc", preview=False)
+            pulumi.runtime.test(run_program)()
+        finally:
+            asyncio.set_event_loop(None)
+            loop.close()
     by_type = defaultdict(list)
     for r in mocks.resources:
         by_type[r.type].append(r)
@@ -81,6 +115,72 @@ def resources():
 
 def _statements(policy: str) -> list:
     return json.loads(policy)["Statement"]
+
+
+def _listed(value) -> list:
+    return value if isinstance(value, list) else [value]
+
+
+@pytest.fixture(scope="module")
+def roles(resources):
+    """{role name: every statement of its inline policies}."""
+    # Inline policies only: a managed policy would be outside what these tests read
+    assert not resources["aws:iam/rolePolicyAttachment:RolePolicyAttachment"]
+    assert not resources["aws:iam/policy:Policy"]
+    statements = defaultdict(list)
+    for policy in resources["aws:iam/rolePolicy:RolePolicy"]:
+        for statement in _statements(policy.inputs["policy"]):
+            assert not {"NotAction", "NotResource"} & set(statement)
+            statements[policy.inputs["role"]].append(statement)
+    return statements
+
+
+@pytest.fixture(scope="module")
+def function_roles(resources):
+    """{function name: its role's name}."""
+    return {
+        fn.inputs["name"]: fn.inputs["role"].rsplit("/", 1)[-1]
+        for fn in resources["aws:lambda/function:Function"]
+    }
+
+
+def _allows(statements: list, action: str, resource: str) -> bool:
+    return any(
+        s["Effect"] == "Allow"
+        and any(fnmatchcase(action.lower(), a.lower()) for a in _listed(s["Action"]))
+        and any(fnmatchcase(resource, r) for r in _listed(s["Resource"]))
+        for s in statements
+    )
+
+
+def _allowed_roles(roles, action, resource) -> set:
+    return {role for role, statements in roles.items() if _allows(statements, action, resource)}
+
+
+def test_every_function_has_an_errors_alarm_vanta_reads(resources):
+    alarms = resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
+    functions_ = resources["aws:lambda/function:Function"]
+    assert {fn.name for fn in functions_} >= {"prepare"}
+    for fn in functions_:
+        matching = [
+            a for a in alarms if a.inputs.get("dimensions") == {"FunctionName": fn.inputs["name"]}
+        ]
+        assert matching, fn.name
+        for alarm in matching:
+            assert alarm.inputs["metricName"] == "Errors"
+            assert alarm.inputs["namespace"] == "AWS/Lambda"
+            # Vanta reads only the top-level metric: no metric math, no labelled queries
+            assert not alarm.inputs.get("metricQueries")
+
+
+def test_every_log_group_is_kept_365_days_and_every_function_logs_to_one(resources):
+    groups = {
+        g.inputs["name"]: g.inputs["retentionInDays"]
+        for g in resources["aws:cloudwatch/logGroup:LogGroup"]
+    }
+    assert set(groups.values()) == {365}
+    for fn in resources["aws:lambda/function:Function"]:
+        assert fn.inputs["loggingConfig"]["logGroup"] in groups, fn.name
 
 
 def _for_bucket(resources, type_, bucket):
@@ -193,3 +293,72 @@ def test_owner_txt_names_the_data_manager(resources):
     [owner] = _for_bucket(resources, "aws:s3/bucketObjectv2:BucketObjectv2", PROVIDER)
     assert owner.inputs["key"] == "owner.txt"
     assert owner.inputs["content"] == "2000001"
+
+
+def _definition(resources, kind):
+    [machine] = [
+        sm
+        for sm in resources["aws:sfn/stateMachine:StateMachine"]
+        if sm.inputs["name"] == f"{PREFIX}-{kind}"
+    ]
+    return json.loads(machine.inputs["definition"])
+
+
+def test_an_intake_run_times_out_before_its_run_token_expires(resources):
+    # The run's access token lasts 72 hours, and nothing refreshes it; poc's run_timeout_hours
+    assert _definition(resources, "intake")["TimeoutSeconds"] == 24 * 3600 < 72 * 3600
+
+
+def test_state_machines_never_log_or_define_a_token(resources):
+    machines = {sm.inputs["name"]: sm for sm in resources["aws:sfn/stateMachine:StateMachine"]}
+    assert set(machines) == {f"{PREFIX}-intake"}
+    for name, sm in machines.items():
+        assert sm.inputs["loggingConfiguration"]["includeExecutionData"] is False, name
+        assert "subjectToken" not in sm.inputs["definition"], name
+
+
+@pytest.mark.parametrize(
+    "secret, readers",
+    [
+        (A_RUN_SECRET, ["prepare"]),
+    ],
+    ids=["rapid-intake"],
+)
+def test_only_an_executors_functions_may_read_its_run_secrets(
+    roles, function_roles, secret, readers
+):
+    # A run secret holds T2 and R, which act as the data manager for 72 hours
+    assert _allowed_roles(roles, "secretsmanager:GetSecretValue", secret) == {
+        function_roles[f"{PREFIX}-{f}"] for f in readers
+    }
+
+
+def test_only_the_run_functions_may_decrypt_with_the_token_key(roles, function_roles):
+    readers = ["prepare"]
+    assert _allowed_roles(roles, "kms:Decrypt", TOKEN_KEY) == {
+        function_roles[f"{PREFIX}-{f}"] for f in readers
+    }
+
+
+def test_no_role_may_read_a_provider_bucket_object(roles, function_roles):
+    for action in ("s3:GetObject", "s3:GetObjectVersion"):
+        assert _allowed_roles(roles, action, f"arn:aws:s3:::{PROVIDER}/source/data.csv") == set()
+
+
+@pytest.mark.parametrize("directory", ["lambda_prepare"])
+def test_a_lambda_bundle_is_built_from_its_own_files_only(directory, tmp_path):
+    rddc_files = [tmp_path / name for name in RDDC_FILES] if directory == "lambda_prepare" else []
+    own = {p.name for p in (ROOT / "src" / directory).iterdir() if p.suffix in (".py", ".json")}
+    assert {p.name for p in executor._files(directory, *rddc_files)} == {
+        *own,
+        "task_run.py",
+        "telemetry.py",
+        *(p.name for p in rddc_files),
+    }
+
+
+def test_the_prepare_bundle_has_the_validator_for_its_functions_architecture(resources, built):
+    [prepare] = [fn for fn in resources["aws:lambda/function:Function"] if fn.name == "prepare"]
+    assert prepare.inputs["architectures"] == [functions.ARCHITECTURE] == ["arm64"]
+    assert built.rddc_targets == [functions.RDDC_TARGET] == ["aarch64-unknown-linux-musl"]
+    assert RDDC_FILES <= {path.name for path in built.bundles["prepare"]}

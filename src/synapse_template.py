@@ -4,7 +4,9 @@ AWS config (config/aws/{env}.yaml) declares its AWS resources. A project names i
 $ref.BucketName.<bucket_name>, the BUCKETS entry with that bucket_name.
 
 The template follows the SynapseTemplate schema (schema/src/, docs/reference/schemas.md);
-config/synapse/example.yaml is an annotated example.
+config/synapse/example.yaml is an annotated example. compile_projects() turns it into what the
+intake executor's runs of a project's Upload Task need that the task does not hold, by bucket:
+the contributor and notify lists.
 """
 
 import re
@@ -150,3 +152,41 @@ def _validate_principals(where: str, project: Dict[str, Any]) -> None:
             f"{where}.notify lists {len(recipients)} principals: a Synapse message goes to at "
             f"most {MAX_RECIPIENTS}, a team counting as one"
         )
+
+
+def _notify(project: Dict[str, Any]) -> Dict[str, list]:
+    """Every notify list of a project, to its principals' IDs, as strings."""
+    notify = project.get("notify") or {}
+    return {field: [str(p) for p in ids(notify.get(field, {}))] for field in NOTIFY_LISTS}
+
+
+def ids(principals: Dict[str, list]) -> list:
+    """A Principals' IDs, its teams' then its users'."""
+    return principals.get("team_ids", []) + principals.get("user_ids", [])
+
+
+def compile_projects(template: Dict[str, Any], buckets: list) -> Dict[str, Dict[str, Any]]:
+    """
+    By bucket_name, what an intake run needs that Synapse's tasks do not hold: contributorId, the
+    bucket's contributor_id, notify (_notify()), and dataManagerId, the bucket's
+    data_manager_id, the only run-as user its runs accept. Every bucket must have a project.
+    """
+    projects = {parse_ref(p["bucket"]).bucket: p for p in template["projects"]}
+    missing = [b["bucket_name"] for b in buckets if b["bucket_name"] not in projects]
+    if missing:
+        raise ValueError(
+            f"BUCKETS {', '.join(missing)} have no project in the Synapse template "
+            "(config/synapse/{env}.yaml): the pipeline would have nowhere to index them"
+        )
+    by_name = {b["bucket_name"]: b for b in buckets}
+    compiled = {}
+    for bucket_name, project in projects.items():
+        if bucket_name not in by_name:
+            raise ValueError(f"Project '{project['name']}' names {bucket_name}, not in BUCKETS")
+        bucket = by_name[bucket_name]
+        compiled[bucket_name] = {
+            "contributorId": bucket["contributor_id"],
+            "notify": _notify(project),
+            "dataManagerId": bucket["data_manager_id"],
+        }
+    return compiled

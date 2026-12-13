@@ -26,6 +26,8 @@ RUNTIME = "python3.13"
 ARCHITECTURE = "arm64"
 # uv's name for the platform of RUNTIME on ARCHITECTURE
 _PLATFORM = "aarch64-manylinux2014"
+# The Rust target of ARCHITECTURE, for the Prepare bundle's rddc-sidecar validator
+RDDC_TARGET = {"arm64": "aarch64", "x86_64": "x86_64"}[ARCHITECTURE] + "-unknown-linux-musl"
 LOG_RETENTION_DAYS = 365
 FIVE_MINUTES = 300
 

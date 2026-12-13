@@ -24,7 +24,10 @@ os.environ.update(
     AWS_DEFAULT_REGION="us-east-1",
     AWS_ACCESS_KEY_ID="testing",
     AWS_SECRET_ACCESS_KEY="testing",
+    RESULTS_BUCKET="results",
     AWS_REGION="us-east-1",
+    # Read by every function that calls Synapse
+    SYNAPSE_ENDPOINT="https://repo-prod.dev.sagebase.org",
 )
 os.environ.pop("AWS_PROFILE", None)
 

@@ -2,6 +2,7 @@ import pytest
 
 from src.synapse_template import (
     Ref,
+    compile_projects,
     find_refs,
     load_template,
     parse_ref,
@@ -176,6 +177,30 @@ def test_repo_templates_reference_configured_buckets(env):
             assert ref.bucket in bucket_names, f"{env}: {where} → {ref.bucket}"
 
 
+def test_compile_projects_gives_each_bucket_its_runs_settings():
+    notify = {"contributors": {"user_ids": [7000001]}, "failure": {"team_ids": [3412395]}}
+    template = {
+        "projects": [
+            {**PRIVATE, "bucket": A, "name": "RAPID A", "notify": notify},
+            {**PRIVATE, "project_acl": {}},
+        ]
+    }
+    projects = compile_projects(template, TASK_BUCKETS)
+    # IDs as strings, and every notify list
+    assert {
+        bucket: {k: v[k] for k in ("contributorId", "notify")} for bucket, v in projects.items()
+    } == {
+        "rapid-test-a": {
+            "contributorId": "contributor-a",
+            "notify": {"contributors": ["7000001"], "failure": ["3412395"], "success": []},
+        },
+        "rapid-test-b": {
+            "contributorId": "contributor-b",
+            "notify": {"contributors": [], "failure": [], "success": []},
+        },
+    }
+
+
 def test_an_id_is_a_team_or_a_user_in_every_field():
     project = {
         "name": "RAPID A",
@@ -224,6 +249,43 @@ def test_more_than_fifty_principals_cannot_be_notified():
 def test_invalid_notify_rejected(notify, message):
     with pytest.raises(ValueError, match=message):
         validate_template(_notify(notify))
+
+
+TASK_BUCKETS = [
+    {
+        "bucket_name": "rapid-test-a",
+        "data_manager_id": "2000001",
+        "source_id": "source-a",
+        "contributor_id": "contributor-a",
+    },
+    {
+        "bucket_name": "rapid-test-b",
+        "data_manager_id": "7000002",
+        "source_id": "source-b",
+        "contributor_id": "contributor-b",
+    },
+]
+# Team 3629180 and user 1 are in both project_acl and report_acl, at different levels
+SHARED = {
+    "name": "RAPID A",
+    "bucket": A,
+    "sidecar_schema_id": "example.org-Sidecar-1.0.0",
+    "project_acl": {"admin": {"user_ids": [1]}, "view": {"team_ids": [3629180]}},
+    "sts_acl": {"edit": {"team_ids": [3629180]}, "view": {"user_ids": [7]}},
+    "report_acl": {"edit": {"team_ids": [3629180]}, "view": {"user_ids": [1]}},
+}
+PRIVATE = {"name": "RAPID B", "bucket": B, **S}
+
+
+def test_every_bucket_needs_a_project():
+    with pytest.raises(ValueError, match="BUCKETS rapid-test-b have no project"):
+        compile_projects({"projects": [SHARED]}, TASK_BUCKETS)
+
+
+def test_compile_projects_rejects_a_project_whose_bucket_is_not_in_buckets():
+    template = {"projects": [SHARED, {"name": "RAPID Z", "bucket": "$ref.BucketName.rapid-test-z"}]}
+    with pytest.raises(ValueError, match="Project 'RAPID Z' names rapid-test-z, not in BUCKETS"):
+        compile_projects(template, TASK_BUCKETS[:1])
 
 
 @pytest.mark.parametrize("principal", [273948, 273949])
