@@ -14,6 +14,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+import indexer
 import prepare
 import receipt
 import task_run
@@ -645,6 +646,7 @@ def test_each_extension_is_an_annotation_under_ext():
         "ext.ta2_fdna.site": ["x", "y"],
         "ext.ta2_fdna.visit.day": "3",
     }
+    assert receipt.EXTENSION_PREFIX == indexer.EXTENSION_PREFIX
 
 
 def test_the_run_owns_every_annotation_a_file_can_get():

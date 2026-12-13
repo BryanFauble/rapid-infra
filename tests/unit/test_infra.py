@@ -160,7 +160,7 @@ def _allowed_roles(roles, action, resource) -> set:
 def test_every_function_has_an_errors_alarm_vanta_reads(resources):
     alarms = resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
     functions_ = resources["aws:lambda/function:Function"]
-    assert {fn.name for fn in functions_} >= {"prepare"}
+    assert {fn.name for fn in functions_} >= {"prepare", "resolve-storage", "sync"}
     for fn in functions_:
         matching = [
             a for a in alarms if a.inputs.get("dimensions") == {"FunctionName": fn.inputs["name"]}
@@ -309,6 +309,15 @@ def test_an_intake_run_times_out_before_its_run_token_expires(resources):
     assert _definition(resources, "intake")["TimeoutSeconds"] == 24 * 3600 < 72 * 3600
 
 
+def test_a_throttled_sync_batch_waits_for_a_slot(resources):
+    sync_files = _definition(resources, "intake")["States"]["SyncFiles"]
+    retry = sync_files["ItemProcessor"]["States"]["SyncFile"]["Retry"]
+    assert retry[0] == executor.THROTTLE_RETRY
+    assert retry[0]["MaxAttempts"] * retry[0]["MaxDelaySeconds"] >= 1800
+    # Batches of files_per_batch, which Step Functions splits to fit one invocation's input
+    assert sync_files["ItemBatcher"]["MaxInputBytesPerBatch"] <= 256 * 1024
+
+
 def test_state_machines_never_log_or_define_a_token(resources):
     machines = {sm.inputs["name"]: sm for sm in resources["aws:sfn/stateMachine:StateMachine"]}
     assert set(machines) == {f"{PREFIX}-intake"}
@@ -320,7 +329,7 @@ def test_state_machines_never_log_or_define_a_token(resources):
 @pytest.mark.parametrize(
     "secret, readers",
     [
-        (A_RUN_SECRET, ["prepare"]),
+        (A_RUN_SECRET, ["prepare", "resolve-storage", "sync"]),
     ],
     ids=["rapid-intake"],
 )
@@ -334,7 +343,7 @@ def test_only_an_executors_functions_may_read_its_run_secrets(
 
 
 def test_only_the_run_functions_may_decrypt_with_the_token_key(roles, function_roles):
-    readers = ["prepare"]
+    readers = ["prepare", "resolve-storage", "sync"]
     assert _allowed_roles(roles, "kms:Decrypt", TOKEN_KEY) == {
         function_roles[f"{PREFIX}-{f}"] for f in readers
     }
@@ -345,7 +354,7 @@ def test_no_role_may_read_a_provider_bucket_object(roles, function_roles):
         assert _allowed_roles(roles, action, f"arn:aws:s3:::{PROVIDER}/source/data.csv") == set()
 
 
-@pytest.mark.parametrize("directory", ["lambda_prepare"])
+@pytest.mark.parametrize("directory", ["lambda_prepare", "lambda_sync"])
 def test_a_lambda_bundle_is_built_from_its_own_files_only(directory, tmp_path):
     rddc_files = [tmp_path / name for name in RDDC_FILES] if directory == "lambda_prepare" else []
     own = {p.name for p in (ROOT / "src" / directory).iterdir() if p.suffix in (".py", ".json")}

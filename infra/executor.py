@@ -2,7 +2,7 @@
 The executors (docs/how-it-works/index.md) and what they share.
 
     rapid-intake state machine, started with {taskId, taskRunId, tokenRef, traceparent}, never a
-    token: Prepare
+    token: Prepare → ResolveStorage → SyncFiles (Distributed Map)
 
 An executor's functions read only its own runs' secrets ({prefix}/run/<executorId>/*, the run's
 tokenRef), through the token key.
@@ -35,6 +35,21 @@ LAMBDA_RETRY = {
     "IntervalSeconds": 2,
     "MaxAttempts": 6,
     "BackoffRate": 2,
+}
+TASK_RETRY = {
+    "ErrorEquals": ["States.TaskFailed"],
+    "IntervalSeconds": 5,
+    "MaxAttempts": 3,
+    "BackoffRate": 2,
+}
+# A Sync batch that Lambda throttles waits for a slot: concurrent runs share Sync's reserved
+# concurrency, so a busy fleet queues a run's batches rather than failing them
+THROTTLE_RETRY = {
+    "ErrorEquals": ["Lambda.TooManyRequestsException"],
+    "IntervalSeconds": 10,
+    "MaxAttempts": 20,
+    "BackoffRate": 1.5,
+    "MaxDelaySeconds": 120,
 }
 # The executors, by their state machine's kind
 EXECUTOR_IDS = {"intake": "rapid-intake"}
@@ -109,6 +124,7 @@ class Executors:
             SRC / "lambda_prepare/requirements.txt",
             _files("lambda_prepare", *sorted(rddc_files.iterdir())),
         )
+        sync_code = bundle("sync", SRC / "lambda_sync/requirements.txt", _files("lambda_sync"))
         results_env = {"RESULTS_BUCKET": results_bucket.bucket}
         synapse_env = {
             "PYTHONWARNINGS": "default::DeprecationWarning",
@@ -116,6 +132,7 @@ class Executors:
         }
         provider_arns = [f"arn:aws:s3:::{name}" for name in provider_buckets]
         intake_name = f"{p}-intake"
+        sm_arn = f"arn:aws:states:{region}:{account}:stateMachine:"
         exec_arn = f"arn:aws:states:{region}:{account}:execution:"
 
         # -------------------
@@ -155,6 +172,30 @@ class Executors:
                 },
             ],
         )
+        self.resolve = function(
+            ctx,
+            "resolve-storage",
+            handler="sync.resolve_storage",
+            code=sync_code,
+            stage="resolve-storage",
+            timeout=120,
+            memory=512,
+            environment=synapse_env,
+            statements=read_intake_token,
+        )
+        self.sync = function(
+            ctx,
+            "sync",
+            handler="sync.handler",
+            code=sync_code,
+            stage="sync",
+            timeout=900,
+            memory=sync["sync_memory_mb"],
+            # Every run's Map shares these: runs at once do not add up past max_concurrency
+            reserved=sync["max_concurrency"],
+            environment=synapse_env,
+            statements=read_intake_token,
+        )
 
         # -------------------
         # State machines
@@ -177,6 +218,11 @@ class Executors:
             assume_role_policy=assume_role_policy("states.amazonaws.com"),
             tags=ctx.tags,
         )
+        lambdas = [
+            self.prepare,
+            self.resolve,
+            self.sync,
+        ]
         states_policy = aws.iam.RolePolicy(
             "states-policy",
             role=sm_role.id,
@@ -186,9 +232,30 @@ class Executors:
                         "Effect": "Allow",
                         "Action": "lambda:InvokeFunction",
                         "Resource": [
-                            self.prepare.arn,
-                            self.prepare.arn.apply(lambda a: f"{a}:*"),
+                            x for fn in lambdas for x in (fn.arn, fn.arn.apply(lambda a: f"{a}:*"))
                         ],
+                    },
+                    # The Distributed Map's child executions
+                    {
+                        "Effect": "Allow",
+                        "Action": "states:StartExecution",
+                        "Resource": f"{sm_arn}{intake_name}",
+                    },
+                    {
+                        "Effect": "Allow",
+                        "Action": ["states:DescribeExecution", "states:StopExecution"],
+                        "Resource": [f"{exec_arn}{intake_name}:*", f"{exec_arn}{intake_name}/*"],
+                    },
+                    # ItemReader (items.json) and ResultWriter (runs/<runId>/map/)
+                    {
+                        "Effect": "Allow",
+                        "Action": [
+                            "s3:GetObject",
+                            "s3:PutObject",
+                            "s3:ListMultipartUploadParts",
+                            "s3:AbortMultipartUpload",
+                        ],
+                        "Resource": runs,
                     },
                     {
                         "Effect": "Allow",
@@ -221,9 +288,12 @@ class Executors:
             name=intake_name,
             role_arn=sm_role.arn,
             type="STANDARD",
-            definition=pulumi.Output.all(prepare=self.prepare.arn).apply(
-                lambda a: json.dumps(intake_definition(a, sync, intake_projects))
-            ),
+            definition=pulumi.Output.all(
+                prepare=self.prepare.arn,
+                resolve=self.resolve.arn,
+                sync=self.sync.arn,
+                bucket=results_bucket.bucket,
+            ).apply(lambda a: json.dumps(intake_definition(a, sync, intake_projects))),
             # Every event, for the dashboard's stage timings; never a state's input or output
             logging_configuration=logging(sm_logs[intake_name]),
             tags=ctx.tags,
@@ -252,9 +322,31 @@ def _run_payload(projects: dict) -> dict:
 
 def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
     """
-    The rapid-intake state machine's definition. arns: the prepare function's ARN. projects: by
-    bucket, the contributorId, notify and dataManagerId of its runs.
+    The rapid-intake state machine's definition. arns: the prepare, resolve and sync functions'
+    ARNs, and bucket, the results bucket's name. projects: by bucket, the contributorId, notify
+    and dataManagerId of its runs.
     """
+    batch_input = {
+        k + ".$": v
+        for k, v in {
+            "runId": "$.runId",
+            "bucket": "$.bucket",
+            "prefix": "$.prefix",
+            "batchId": "$.batchId",
+            "dataFolderId": "$.storage.dataFolderId",
+            "dataStorageLocationId": "$.storage.dataStorageLocationId",
+            "tokenRef": "$.tokenRef",
+            "activityId": "$.storage.activityId",
+            "sourceId": "$.sourceId",
+            "contributorId": "$.contributorId",
+            "sidecarId": "$.sidecarId",
+            "sidecarVersion": "$.sidecarVersion",
+            "submittedBy": "$.submitter.submittedBy",
+            "annotationKeys": "$.annotationKeys",
+            "traceparent": "$.traceparent",
+        }.items()
+    }
+    bucket = arns["bucket"]
     return {
         "Comment": "rapid-intake: one Upload Task run",
         "StartAt": "Prepare",
@@ -268,10 +360,53 @@ def intake_definition(arns: dict, sync: dict, projects: dict) -> dict:
             ),
             "CheckBusy": {
                 "Type": "Choice",
-                "Default": "Prepared",
+                "Default": "ResolveStorage",
                 "Choices": [{"Variable": "$.busy", "BooleanEquals": True, "Next": "BatchBusy"}],
             },
             "BatchBusy": {"Type": "Succeed"},
-            "Prepared": {"Type": "Succeed"},
+            "ResolveStorage": _task(
+                arns["resolve"],
+                ResultPath="$.storage.activityId",
+                Next="CheckRejected",
+                Retry=[LAMBDA_RETRY, TASK_RETRY],
+            ),
+            "CheckRejected": {
+                "Type": "Choice",
+                "Default": "SyncFiles",
+                "Choices": [{"Variable": "$.rejected", "BooleanEquals": True, "Next": "Rejected"}],
+            },
+            "Rejected": {"Type": "Succeed"},
+            "SyncFiles": {
+                "Type": "Map",
+                "ResultPath": "$.results",
+                "End": True,
+                "MaxConcurrency": sync["max_concurrency"],
+                "ToleratedFailurePercentage": sync["tolerated_failure_percentage"],
+                "ItemReader": {
+                    "Resource": "arn:aws:states:::s3:getObject",
+                    "ReaderConfig": {"InputType": "JSON"},
+                    "Parameters": {"Bucket": bucket, "Key.$": "$.itemsKey"},
+                },
+                # Step Functions splits a batch whose items would pass the Map's 256 KiB input to
+                # one invocation
+                "ItemBatcher": {
+                    "MaxItemsPerBatch": sync["files_per_batch"],
+                    "MaxInputBytesPerBatch": 200_000,
+                    "BatchInput": batch_input,
+                },
+                "ResultWriter": {
+                    "Resource": "arn:aws:states:::s3:putObject",
+                    "Parameters": {"Bucket": bucket, "Prefix.$": "$.mapResultsPrefix"},
+                },
+                "ItemProcessor": {
+                    "ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "STANDARD"},
+                    "StartAt": "SyncFile",
+                    "States": {
+                        "SyncFile": _task(
+                            arns["sync"], End=True, Retry=[THROTTLE_RETRY, LAMBDA_RETRY, TASK_RETRY]
+                        )
+                    },
+                },
+            },
         },
     }
