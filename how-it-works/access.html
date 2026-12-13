@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -807,15 +809,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#uploading-and-reading-are-separate-grants" class="md-nav__link">
+  <a href="#uploading-submitting-and-reading-are-separate-grants" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Uploading and reading are separate grants
+        Uploading, submitting and reading are separate grants
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Uploading and reading are separate grants">
+    <nav class="md-nav" aria-label="Uploading, submitting and reading are separate grants">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -858,10 +860,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#a-sidecar-may-be-sent-again" class="md-nav__link">
+  <a href="#a-sidecar-may-be-submitted-again" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        A sidecar may be sent again
+        A sidecar may be submitted again
       </span>
     </span>
   </a>
@@ -874,10 +876,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-service-account-is-the-boundary" class="md-nav__link">
+  <a href="#the-data-manager-is-the-boundary" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The service account is the boundary
+        The data manager is the boundary
       </span>
     </span>
   </a>
@@ -885,10 +887,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-pipelines-own-access" class="md-nav__link">
+  <a href="#the-executors-own-access" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The pipeline's own access
+        The executors' own access
       </span>
     </span>
   </a>
@@ -988,6 +990,8 @@
       
         
           
+        
+      
         
       
         
@@ -1118,6 +1122,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1311,15 +1342,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#uploading-and-reading-are-separate-grants" class="md-nav__link">
+  <a href="#uploading-submitting-and-reading-are-separate-grants" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Uploading and reading are separate grants
+        Uploading, submitting and reading are separate grants
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Uploading and reading are separate grants">
+    <nav class="md-nav" aria-label="Uploading, submitting and reading are separate grants">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1362,10 +1393,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#a-sidecar-may-be-sent-again" class="md-nav__link">
+  <a href="#a-sidecar-may-be-submitted-again" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        A sidecar may be sent again
+        A sidecar may be submitted again
       </span>
     </span>
   </a>
@@ -1378,10 +1409,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-service-account-is-the-boundary" class="md-nav__link">
+  <a href="#the-data-manager-is-the-boundary" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The service account is the boundary
+        The data manager is the boundary
       </span>
     </span>
   </a>
@@ -1389,10 +1420,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-pipelines-own-access" class="md-nav__link">
+  <a href="#the-executors-own-access" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The pipeline's own access
+        The executors' own access
       </span>
     </span>
   </a>
@@ -1498,7 +1529,8 @@
 
 
 <h1 id="storage-and-access">Storage and access<a class="headerlink" href="#storage-and-access" title="Permanent link">&para;</a></h1>
-<p>The data stays in the provider's bucket, and Synapse holds files that point at it. Access to both is set in config, and applied by the deploy and the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a>.</p>
+<p>The data stays in the provider's bucket, and Synapse holds files that point at it.
+Access to both is set in config: the deploy applies the bucket's, and the apply executor the project's.</p>
 <table>
 <thead>
 <tr>
@@ -1509,38 +1541,38 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="#uploading-and-reading-are-separate-grants">Uploading and reading are separate grants</a></td>
-<td><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> come from the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's sharing settings, and reading from the project's.</td>
-<td><a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> and <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a></td>
+<td><a href="#uploading-submitting-and-reading-are-separate-grants">Uploading, submitting and reading are separate grants</a></td>
+<td><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> come from the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's sharing settings, a submission from the <a href="../reference/glossary.html#upload-task">Upload Task</a>'s assignee, and reading from the project's sharing settings.</td>
+<td><a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a> and <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a></td>
 </tr>
 <tr>
 <td><a href="#sharing-matches-config">Sharing matches config, and nothing else</a></td>
-<td>The <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a> removes every principal that config does not list, except the <a href="../reference/glossary.html#service-account">service account</a>.</td>
-<td><a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> and <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a></td>
+<td>Each apply makes every sharing setting exactly the template's, and removes every principal that config does not list, except the data manager.</td>
+<td><a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a> and <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a></td>
 </tr>
 <tr>
-<td><a href="#what-the-bucket-allows-an-upload">An upload never reads, deletes or replaces a data file</a></td>
+<td><a href="#what-the-bucket-allows-an-upload">An upload never reads, deletes or replaces an object</a></td>
 <td>Three deny statements of the <a href="#what-the-bucket-allows-an-upload">bucket policy</a></td>
-<td>the <a href="../reference/glossary.html#bucket-stack">bucket stack</a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>provider_bucket</code></a></td>
 </tr>
 <tr>
-<td><a href="#a-sidecar-may-be-sent-again">A sidecar sent again cannot change its batch</a></td>
-<td><a href="run.html#prepare">Prepare</a> compares the <a href="../reference/glossary.html#sidecar">sidecar</a> with the first version S3 kept.</td>
-<td>the <a href="../reference/glossary.html#bucket-stack">bucket stack</a>, which turns on versioning</td>
+<td><a href="#a-sidecar-may-be-submitted-again">A sidecar submitted again cannot change its batch</a></td>
+<td><a href="run.html#prepare">Prepare</a> compares the <a href="../reference/glossary.html#sidecar">sidecar</a> with the one that its folder's files were registered from.</td>
+<td>the files' provenance in Synapse</td>
 </tr>
 <tr>
-<td><a href="#the-service-account-is-the-boundary">The pipeline writes only to its service account's projects</a></td>
-<td>The setup script and the pipeline act only on projects that the bucket's service account created.</td>
-<td><a href="../reference/schemas.html#bucket.service_account_id"><code>service_account_id</code></a></td>
+<td><a href="#the-data-manager-is-the-boundary">The executor acts only for the data manager, on one run</a></td>
+<td>Each run's own token, in a secret of that run, and a run accepted only for a project, storage location and sidecar of its data manager's</td>
+<td><a href="../reference/schemas.html#bucket.data_manager_id"><code>data_manager_id</code></a></td>
 </tr>
 <tr>
-<td><a href="#the-pipelines-own-access">The pipeline never reads a data file</a></td>
+<td><a href="#the-executors-own-access">The executors never read a data file</a></td>
 <td>No function's role allows the read.</td>
-<td>the <a href="../reference/glossary.html#pipeline-stack">pipeline stack</a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py"><code>Executors</code></a></td>
 </tr>
 </tbody>
 </table>
-<h2 id="uploading-and-reading-are-separate-grants">Uploading and reading are separate grants<a class="headerlink" href="#uploading-and-reading-are-separate-grants" title="Permanent link">&para;</a></h2>
+<h2 id="uploading-submitting-and-reading-are-separate-grants">Uploading, submitting and reading are separate grants<a class="headerlink" href="#uploading-submitting-and-reading-are-separate-grants" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1556,9 +1588,14 @@
 <td><a href="../reference/glossary.html#upload-credentials">upload credentials</a> for the bucket</td>
 </tr>
 <tr>
+<td>The <a href="../reference/glossary.html#upload-task">Upload Task</a>'s assignee</td>
+<td>the project's <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a></td>
+<td>a submission to the task, which starts a run, and READ, CREATE and UPDATE on the <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder, where Synapse stores the batch's sidecar as its submitter</td>
+</tr>
+<tr>
 <td><a href="../reference/schemas.html#acl.view"><code>view</code></a> on the project</td>
 <td>the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a></td>
-<td>the files' names and annotations, and the reports' names</td>
+<td>the files' names and annotations, the reports' names, and the runs</td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#acl.download"><code>download</code></a> or higher on the project</td>
@@ -1572,13 +1609,22 @@
 </tr>
 </tbody>
 </table>
-<p>An uploader who also opens the project and reads the reports needs <a href="../reference/schemas.html#acl.edit_delete"><code>edit_delete</code></a> on the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, <a href="../reference/schemas.html#acl.view"><code>view</code></a> on the project, and <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the reports from <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>. With no <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, only the <a href="../reference/glossary.html#service-account">service account</a> can get upload credentials.</p>
+<p>A contributor who uploads, submits, watches the run and reads the report needs <a href="../reference/schemas.html#acl.edit_delete"><code>edit_delete</code></a> on the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, to be the Upload Task's assignee, <a href="../reference/schemas.html#acl.view"><code>view</code></a> on the project, and <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the reports from <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a> (<a href="../contribute/index.html#preconditions">Preconditions</a>).
+No contributor needs more than <a href="../reference/schemas.html#acl.view"><code>view</code></a> or <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the project itself.
+With no <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, only the data manager can get upload credentials.</p>
 <h3 id="sharing-matches-config">Sharing matches config<a class="headerlink" href="#sharing-matches-config" title="Permanent link">&para;</a></h3>
-<p>The <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a> makes each <a href="../reference/glossary.html#sharing-settings">sharing settings</a> match config exactly (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>ensure_acl</code></a>). Each team or user gets exactly its listed level. Anyone else, whether shared by hand or through public access, is removed, and only the service account's own access is left alone.</p>
-<p>The <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder has the project's sharing settings unless the project has a <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>. With one, the folder has its own, which hold the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> and <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a> together, a principal in both at the higher level (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>report_folder_acl</code></a>). Without one, the setup removes any sharing settings of the folder's own.</p>
+<p>The apply executor makes the project's and its folders' <a href="../reference/glossary.html#sharing-settings">sharing settings</a> match config exactly, with an exclusive ACL of the project's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py">synapseformation template</a>.
+Each team or user gets exactly its listed level.
+Anyone else, whether shared by hand or through public access, is removed, and only the data manager keeps the administrator access they created the project with.</p>
+<p>Besides the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, two folders have sharing settings of their own:</p>
+<ul>
+<li><strong>The <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder</strong> has the project's sharing settings unless its <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a> is someone other than the data manager. Then the folder has its own: <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>'s, so no one the project is shared with loses access, with READ, CREATE and UPDATE added to whatever the assignee has there. Synapse checks those when it stores a submitted sidecar as its submitter: READ to find the sidecar's file by name and read it back, CREATE for its first submission and UPDATE for each version after. Submitting takes no project-wide grant.</li>
+<li><strong>The <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder</strong> has the project's sharing settings unless the project has a <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, or an <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a> other than the data manager. Then the folder has its own, which hold the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> and <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a> together, with <a href="../reference/schemas.html#acl.download"><code>download</code></a> for that assignee, who reads its runs' reports there; a principal at two levels gets the higher.</li>
+</ul>
 <div class="admonition note">
 <p class="admonition-title">A change in Synapse's sharing dialog does not last</p>
-<p>The next setup, which runs after every deploy, undoes any sharing change made in Synapse. A lasting change goes in <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>.</p>
+<p>Each apply refreshes the project first, so it puts back any sharing change made in Synapse.
+A lasting change goes in <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a> or <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a>.</p>
 </div>
 <h2 id="why-there-is-an-sts-folder">Why there is an <code>sts</code> folder<a class="headerlink" href="#why-there-is-an-sts-folder" title="Permanent link">&para;</a></h2>
 <p>Synapse's rules for <a href="https://help.synapse.org/synapse-docs/compute-directly-on-data-in-synapse-or-s3">STS credentials</a> shape the project:</p>
@@ -1588,13 +1634,18 @@
 <li><strong>No moving out.</strong> Files in the folder cannot be moved to a folder with another storage location.</li>
 <li><strong>Read-write needs the edit and delete level.</strong> Synapse issues read-write credentials only to a principal with <a href="../reference/schemas.html#acl.edit_delete"><code>edit_delete</code></a> on the folder, which is why upload access is that level.</li>
 </ul>
-<p>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder only issues credentials, and is shared on its own by <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, apart from the project. The files a run registers live elsewhere in the project, on a second storage location on the same bucket without STS (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py"><code>resolve_storage_location</code></a>). Each registered file's Synapse path is its S3 key.</p>
+<p>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder only issues credentials, and is shared on its own by <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a>, apart from the project.
+The files a run registers live in the project's <code>data</code> folder, on a second storage location on the same bucket without STS, the project's only upload destination.
+Each registered file's Synapse path under <code>data</code> is its S3 key.</p>
 <details class="note">
 <summary>A file moved in Synapse</summary>
-<p>Outside the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, Synapse lets a registered file be moved. A run finds each file at its S3 key's path, though, so the next run of the batch does not find a moved file, and registers the object again at that path.</p>
+<p>Outside the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, Synapse lets a registered file be moved.
+A run finds each file at its S3 key's path, though, so the next run of the batch does not find a moved file, and registers the object again at that path.</p>
 </details>
 <h2 id="what-the-bucket-allows-an-upload">What the bucket allows an upload<a class="headerlink" href="#what-the-bucket-allows-an-upload" title="Permanent link">&para;</a></h2>
-<p>Synapse issues <a href="../reference/glossary.html#upload-credentials">upload credentials</a> for the whole bucket, with read, list, write and delete. The <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py">bucket policy</a> narrows what those STS sessions may do to what uploading needs (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>SynapseBucketStack</code></a>). A Synapse STS session is a principal of Synapse's AWS account whose <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-userid"><code>aws:userid</code></a> matches <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>*:sts-*</code></a>.</p>
+<p>Synapse issues <a href="../reference/glossary.html#upload-credentials">upload credentials</a> for the whole bucket, with read, list, write and delete.
+The bucket policy of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>provider_bucket</code></a> narrows what those STS sessions may do to what uploading needs.
+A Synapse STS session is a principal of one of Synapse's AWS accounts, <a href="../reference/schemas.html#awsconfig.synapse.aws_account_ids"><code>SYNAPSE.aws_account_ids</code></a>, whose <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-userid"><code>aws:userid</code></a> matches <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>*:sts-*</code></a>.</p>
 <table>
 <thead>
 <tr>
@@ -1607,101 +1658,125 @@
 <tr>
 <td>List the bucket</td>
 <td>Yes</td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>ReadAccess</code></a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>ReadAccess</code></a></td>
 </tr>
 <tr>
 <td>Create an object where no object is, with <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html"><code>If-None-Match: *</code></a></td>
 <td>Yes</td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>WriteAccess</code></a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>WriteAccess</code></a></td>
 </tr>
 <tr>
 <td>Replace an object</td>
-<td>Only a key ending in <a href="../reference/glossary.html#sidecar"><code>_sidecar.json</code></a></td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsOverwrite</code></a></td>
+<td>No</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsOverwrite</code></a></td>
 </tr>
 <tr>
 <td>Read any object, or its metadata</td>
 <td>No</td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsRead</code></a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsRead</code></a></td>
 </tr>
 <tr>
 <td>Delete any object or object version</td>
 <td>No</td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsDelete</code></a></td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsDelete</code></a></td>
 </tr>
 <tr>
 <td>Write or delete an <a href="../reference/glossary.html#owner-txt"><code>owner.txt</code></a></td>
-<td>No, nor may any of Synapse's AWS account</td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenySynapseOwnerFileWrite</code></a></td>
+<td>No, nor may any of Synapse's AWS accounts</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenySynapseOwnerFileWrite</code></a></td>
 </tr>
 </tbody>
 </table>
-<p>With <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html"><code>If-None-Match: *</code></a>, S3 refuses a write to a key that already holds an object. <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>WriteAccess</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsOverwrite</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsRead</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsDelete</code></a> together make upload credentials write-only and append-only for data files (<a href="run.html#a-received-batch-does-not-change">A received batch does not change</a>).</p>
+<p>With <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html"><code>If-None-Match: *</code></a>, S3 refuses a write to a key that already holds an object.
+<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>WriteAccess</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsOverwrite</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsRead</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>DenyStsDelete</code></a> together make upload credentials write-only and append-only (<a href="run.html#an-accepted-batch-does-not-change">An accepted batch does not change</a>).</p>
 <details class="note">
 <summary>Why every write also carries an ACL</summary>
-<p>Synapse's own STS session policy requires the <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#canned-acl"><code>bucket-owner-full-control</code></a> ACL on every write, and denies a write without it. The ACL changes nothing on these buckets, where the bucket owner owns every object, but no bucket setting can supply it on the writer's behalf. <a href="../contribute/upload-with-other-tools.html#what-every-write-needs">Uploading with other tools</a> gives both settings for each tool.</p>
+<p>Synapse's own STS session policy requires the <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#canned-acl"><code>bucket-owner-full-control</code></a> ACL on every write, and denies a write without it.
+The ACL changes nothing on these buckets, where the bucket owner owns every object, but no bucket setting can supply it on the writer's behalf.
+<a href="../contribute/upload-with-other-tools.html#what-every-write-needs">Uploading with other tools</a> gives both settings for each tool.</p>
 </details>
-<h3 id="a-sidecar-may-be-sent-again">A sidecar may be sent again<a class="headerlink" href="#a-sidecar-may-be-sent-again" title="Permanent link">&para;</a></h3>
-<p>A sidecar is exempt from <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>DenyStsOverwrite</code></a> so that the same sidecar can be sent again to resume its batch (<a href="run.html#sending-a-batch-again">Sending a batch again</a>). <a href="run.html#prepare">Prepare</a> rejects a sidecar whose bytes differ from the first version S3 kept at its key, so the exemption cannot change a batch either.</p>
-<h2 id="the-service-account-is-the-boundary">The service account is the boundary<a class="headerlink" href="#the-service-account-is-the-boundary" title="Permanent link">&para;</a></h2>
-<p>Each bucket names the Synapse user that the pipeline acts as for it, its <a href="../reference/schemas.html#bucket.service_account_id"><code>service_account_id</code></a>.</p>
+<details class="note">
+<summary>Why no upload may write an <code>owner.txt</code></summary>
+<p>An STS session that could write <code>&lt;prefix&gt;/owner.txt</code> naming its own user could make its own storage location on that prefix, and register, and so download, any key in the bucket.</p>
+</details>
+<h3 id="a-sidecar-may-be-submitted-again">A sidecar may be submitted again<a class="headerlink" href="#a-sidecar-may-be-submitted-again" title="Permanent link">&para;</a></h3>
+<p>A sidecar never goes to the bucket: Synapse stores each submission as a new version of a file in the project's <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder.
+So the same sidecar can be submitted again to resume its batch (<a href="run.html#sending-a-batch-again">Sending a batch again</a>).
+Each file that a run registers is generated by the run's provenance activity, which used the submitted sidecar's version. <a href="run.html#prepare">Prepare</a> reads that sidecar's MD5 from the provenance of a file under the batch's folder, and rejects a sidecar with other bytes, so a submission cannot change a batch either. A rejected sidecar registers nothing, so it claims no folder.</p>
+<h2 id="the-data-manager-is-the-boundary">The data manager is the boundary<a class="headerlink" href="#the-data-manager-is-the-boundary" title="Permanent link">&para;</a></h2>
+<p>Each bucket names its data manager, <a href="../reference/schemas.html#bucket.data_manager_id"><code>data_manager_id</code></a>: the Synapse user whose consent the executors act on.
+Synapse invokes an executor for one run, and the executor acts for the data manager on that run only.</p>
 <ul>
-<li><strong>Certified.</strong> The account must be a <a href="../reference/glossary.html#certified-user">certified</a> Synapse user, since an uncertified user can create a project but not the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder or any file.</li>
-<li><strong>The creator of the project.</strong> The <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a> creates each project, its storage locations and its folders as the <a href="../reference/glossary.html#service-account">service account</a>, and the pipeline logs in as the same account.</li>
-<li><strong>Only its own projects.</strong> A project of the configured name that the service account did not create is neither set up nor written to (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>ensure_project</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py"><code>resolve_storage</code></a>).</li>
-<li><strong>A token three functions can read.</strong> The account's <a href="../reference/glossary.html#personal-access-token">personal access token</a> is in a <a href="../develop/deploy.html#rotate-a-service-accounts-token">Secrets Manager secret</a> of the <a href="../reference/glossary.html#pipeline-stack">pipeline stack</a>, which the deploy sets from the CI environment's secret. Only the <a href="run.html#resolvestorage">ResolveStorage</a>, <a href="run.html#syncfiles">Sync</a> and <a href="run.html#finalize">Finalize</a> functions may read it.</li>
+<li><strong>Certified.</strong> The data manager must be a <a href="../reference/glossary.html#certified-user">certified</a> Synapse user, since an uncertified user can create a project but not the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder or any file.</li>
+<li><strong>The creator of the project.</strong> The apply executor creates each project, its storage locations and its folders acting for the data manager, and <a href="../reference/glossary.html#owner-txt"><code>owner.txt</code></a> always lists the data manager.</li>
+<li><strong>The run-as user of the Upload Task.</strong> The data manager saves the project's Upload Task with their own credentials (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py"><code>tools/data_manager.py</code></a>), so every intake run acts for them.</li>
+<li><strong>Only their own projects.</strong> <a href="run.html#the-project-comes-from-the-upload-task">Prepare</a> refuses a run whose project the data manager did not create, whose storage location is not theirs, or whose sidecar is outside the task's <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder. The apply executor creates a project and never adopts one.</li>
+<li>
+<p><strong>One run's token, in one secret.</strong> <a href="run.html#what-starts-a-run">Invoke</a> writes each run's tokens to a secret of that run, encrypted with the stack's token key. Only that executor's functions, and Cleanup, can read it, and Cleanup deletes it once the run's execution stops.</p>
+</li>
+<li>
+<p><strong>Why.</strong> Only a <a href="../reference/glossary.html#storage-location">storage location</a>'s creator may create file handles in it, so the user who sets up a project must be the one whose runs register its files.</p>
+</li>
+<li><strong>Cost.</strong> Synapse records the data manager as each file's creator. Each file's <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> annotation names the contributor who submitted it.</li>
 </ul>
-<p>One account can serve many buckets, and the buckets that share an account form a data group.</p>
-<ul>
-<li><strong>Why.</strong> Only a <a href="../reference/glossary.html#storage-location">storage location</a>'s creator may create file handles in it, so the account that sets up a project must be the one that registers its files. Refusing every other project keeps an account's runs inside its own data group's projects.</li>
-<li><strong>Cost.</strong> Synapse records the account, not a person, as each file's creator. Each file's <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> annotation names the uploader.</li>
-</ul>
-<h2 id="the-pipelines-own-access">The pipeline's own access<a class="headerlink" href="#the-pipelines-own-access" title="Permanent link">&para;</a></h2>
-<p>Each Lambda function's role allows only what its stage does (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>src/sync_pipeline_stack.py</code></a>).</p>
+<h2 id="the-executors-own-access">The executors' own access<a class="headerlink" href="#the-executors-own-access" title="Permanent link">&para;</a></h2>
+<p>Each Lambda function's role allows only what its stage does (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py"><code>Executors</code></a>).</p>
 <table>
 <thead>
 <tr>
 <th>Function</th>
 <th>Provider buckets</th>
-<th>Synapse token</th>
+<th>Run tokens</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><a href="run.html#what-starts-a-run">Invoke</a></td>
+<td>No permission</td>
+<td>Creates each run's secret, and reads its executors' client secrets</td>
+</tr>
+<tr>
 <td><a href="run.html#prepare">Prepare</a></td>
-<td>Lists them, and reads only keys ending in <a href="../reference/glossary.html#sidecar"><code>_sidecar.json</code></a>.</td>
-<td>No</td>
+<td>Lists them and their object versions, and reads no object</td>
+<td>Reads its own runs'</td>
 </tr>
 <tr>
 <td><a href="run.html#resolvestorage">ResolveStorage</a>, <a href="run.html#syncfiles">Sync</a>, <a href="run.html#finalize">Finalize</a></td>
 <td>No permission</td>
-<td>Yes</td>
+<td>Read their own runs'</td>
 </tr>
 <tr>
-<td><a href="run.html#waitforsubmitter">WaitForSubmitter</a>, the <a href="run.html#waitforsubmitter">recorder</a></td>
+<td><a href="run.html#cleanup">Cleanup</a></td>
 <td>No permission</td>
-<td>No</td>
+<td>Reads and deletes any run's</td>
+</tr>
+<tr>
+<td>The apply executor</td>
+<td>No permission</td>
+<td>Reads its own runs', and writes only the Synapse half of the Pulumi state</td>
 </tr>
 <tr>
 <td>The <a href="observability.html#the-dashboard">run explorer</a></td>
 <td>No permission</td>
-<td>No. The explorer only reads the run's records in AWS.</td>
+<td>No. The explorer only reads the runs' records in AWS.</td>
 </tr>
 </tbody>
 </table>
 <p>Each file's MD5 comes from the sidecar and its size from Prepare's listing of the folder (<a href="synapse.html#files-that-point-at-the-bucket">Files that point at the bucket</a>), so Sync registers each file without access to the data.</p>
 <ul>
-<li><strong>Why.</strong> Reading a file takes time in proportion to its size, and a Lambda invocation has at most 15 minutes (<a href="index.html#limits">Limits</a>). Without the read, registering a 5 TB file costs the same as registering a 1 KB file, and no role of the pipeline needs access to the data.</li>
+<li><strong>Why.</strong> Reading a file takes time in proportion to its size, and a Lambda invocation has at most 15 minutes (<a href="index.html#limits">Limits</a>). Without the read, registering a 5 TB file costs the same as registering a 1 KB file, and no role of the executors needs access to the data.</li>
 <li><strong>Cost.</strong> Nothing compares the bytes with the declared MD5, so every report row's <a href="../reference/schemas.html#reportrow.checksumverification"><code>checksumVerification</code></a> is <a href="../reference/schemas.html#reportrow.checksumverification"><code>UNVERIFIED</code></a> (<a href="../contribute/checks.html#what-no-run-checks">What no run checks</a>). The MD5 stays on each Synapse file handle, where a later check can use it.</li>
 </ul>
 <h2 id="encryption-and-transport">Encryption and transport<a class="headerlink" href="#encryption-and-transport" title="Permanent link">&para;</a></h2>
-<p>Every bucket of both stacks, the <a href="../reference/glossary.html#provider">provider buckets</a> and the <a href="../reference/glossary.html#results-bucket">results bucket</a> included:</p>
+<p>Every bucket of the stack, the provider buckets, the <a href="../reference/glossary.html#results-bucket">results bucket</a> and the replica included:</p>
 <ul>
 <li><strong>encrypts at rest</strong> with S3-managed keys (<a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingServerSideEncryption.html">SSE-S3</a>);</li>
 <li><strong>denies any request without TLS;</strong></li>
-<li><strong>blocks public access,</strong> and leaves the ownership of every object to the bucket owner.</li>
+<li><strong>blocks public access,</strong> and leaves the ownership of every object to the bucket owner;</li>
+<li><strong>is versioned and replicated</strong> to the replica bucket in another region.</li>
 </ul>
-<p>The batch reports are not in the provider bucket at all, but in Synapse's own storage (<a href="synapse.html#the-report">The report</a>).</p>
+<p>The run token secrets are encrypted with the stack's own KMS key, which rotates yearly.
+The batch reports are not in the provider bucket at all, but in Synapse's own storage (<a href="synapse.html#the-report">The report</a>).</p>
 
 
 

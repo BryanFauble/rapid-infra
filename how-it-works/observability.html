@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -973,6 +975,8 @@
       
         
       
+        
+      
     
     
     
@@ -1095,6 +1099,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1452,7 +1483,9 @@
 
 
 <h1 id="observability">Observability<a class="headerlink" href="#observability" title="Permanent link">&para;</a></h1>
-<p>A run leaves records for two audiences. The batch's report in Synapse is for the people who sent and use the data. Everything else stays in the pipeline's AWS account, in CloudWatch and the <a href="../reference/glossary.html#results-bucket">results bucket</a>, where only that account's access controls reach it.</p>
+<p>A run leaves records for two audiences.
+The run and the batch's report in Synapse are for the people who sent and use the data.
+Everything else stays in the stack's AWS account, in CloudWatch and the <a href="../reference/glossary.html#results-bucket">results bucket</a>, where only that account's access controls reach it.</p>
 <h2 id="what-each-record-is-for">What each record is for<a class="headerlink" href="#what-each-record-is-for" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1463,6 +1496,11 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>The run</td>
+<td>Synapse, the <a href="../reference/glossary.html#upload-task">Upload Task</a>'s run</td>
+<td>its state, progress, message and outcome, for anyone who can view the project</td>
+</tr>
 <tr>
 <td>The report</td>
 <td>Synapse, <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a></td>
@@ -1475,12 +1513,12 @@
 </tr>
 <tr>
 <td>Log lines</td>
-<td>CloudWatch Logs, one group per function and one for the <a href="run.html">state machine</a></td>
-<td>one JSON line per event of the pipeline's own. Every function's lines but the <a href="run.html#waitforsubmitter">recorder</a>'s name the run by <a href="../reference/glossary.html#run-id"><code>runId</code></a>.</td>
+<td>CloudWatch Logs, one group per function and one per <a href="run.html">state machine</a>, each kept 365 days</td>
+<td>one JSON line per event of the executors' own, each naming the run by its <a href="../reference/glossary.html#run-id"><code>runId</code></a></td>
 </tr>
 <tr>
 <td>Run metrics</td>
-<td>CloudWatch metrics, namespace <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>rapid/Intake</code></a></td>
+<td>CloudWatch metrics, namespace <code>&lt;PROJECT_NAME&gt;-&lt;env&gt;/Intake</code></td>
 <td>runs by outcome, files by status, durations and failed Map batches</td>
 </tr>
 <tr>
@@ -1495,16 +1533,19 @@
 </tr>
 </tbody>
 </table>
-<p><a href="../reference/glossary.html#outcome"><code>outcome.json</code></a> holds more than the report, such as a failed file's error type and message (at most 500 characters), how the uploader was decided and what the run published. A file of a failed <a href="../reference/glossary.html#map-batch">Map batch</a> has no error of its own there. The report leaves a failed file's error message out, since every principal with <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the report can read it.</p>
+<p><a href="../reference/glossary.html#outcome"><code>outcome.json</code></a> holds more than the report, such as a failed file's error type and message (at most 500 characters) and what the run published.
+A file of a failed <a href="../reference/glossary.html#map-batch">Map batch</a> has no error of its own there.
+The report leaves a failed file's error message out, since every principal with <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the report can read it.</p>
 <h2 id="the-dashboard">The dashboard<a class="headerlink" href="#the-dashboard" title="Permanent link">&para;</a></h2>
-<p>The <a href="../reference/glossary.html#pipeline-stack">pipeline stack</a>'s CloudWatch dashboard, named for the stack, shows these records in three parts (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/dashboard.py"><code>add_dashboard</code></a>):</p>
+<p>The stack's CloudWatch dashboard, named <code>&lt;PROJECT_NAME&gt;-&lt;env&gt;</code>, shows these records in four parts (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/dashboard.py"><code>infra/dashboard.py</code></a>):</p>
 <ul>
-<li><strong>Every run together.</strong> Executions, runs by outcome, files by status, each stage's duration and the alarms' state, with the latest runs and the failed runs from their log lines.</li>
-<li><strong>The functions, Synapse and the queues.</strong> Each function's invocations, errors, duration, throttles, cold starts and memory, Sync's concurrency, Synapse's HTTP status codes, the wait for the uploader's record, and the dead-letter queues.</li>
-<li><strong>One run at a time.</strong> The run explorer widget lists every run in the dashboard's time range, then shows any one run, then any one of its files (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_explorer/explorer.py"><code>explorer.py</code></a>). The explorer is a Lambda function that only reads the runs' files in the results bucket, the executions' histories and the log groups.</li>
+<li><strong>Every intake run together.</strong> Executions, runs by outcome, files by status, each state's duration, the latest runs and the failed runs.</li>
+<li><strong>Apply runs and tokens.</strong> The apply executions and what each changed, and each Invoke and Cleanup, so that every token secret written is seen deleted.</li>
+<li><strong>The functions.</strong> Each function's invocations, errors, duration, throttles, cold starts and memory, Sync's concurrency, Synapse's HTTP status codes, the cleanup dead-letter queue and every alarm.</li>
+<li><strong>One run at a time.</strong> The run explorer widget lists every intake run in the dashboard's time range, then shows any one run, then any one of its files (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_explorer/explorer.py"><code>explorer.py</code></a>). The explorer is a Lambda function that only reads the runs' files in the results bucket, the executions' histories and the log groups.</li>
 </ul>
 <h2 id="alarms">Alarms<a class="headerlink" href="#alarms" title="Permanent link">&para;</a></h2>
-<p>Every alarm, and the rule for failed runs, notifies <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>AlarmTopic</code></a>, an SNS topic that emails <a href="../reference/schemas.html#awsconfig.alarm_email"><code>ALARM_EMAIL</code></a> when it is set.</p>
+<p>Every alarm, and the rule for failed runs, notifies the stack's alarm topic, an SNS topic that emails <a href="../reference/schemas.html#awsconfig.alarm_email"><code>ALARM_EMAIL</code></a> when it is set (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py"><code>infra/__main__.py</code></a>).</p>
 <table>
 <thead>
 <tr>
@@ -1514,40 +1555,44 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SyncFailedRule</code></a></td>
-<td>A run's execution fails, times out or is stopped. The message has the <a href="../reference/glossary.html#run-id">run ID</a>, the time, the status, the error and cause, the input and a console link to the execution.</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py"><code>&lt;PROJECT_NAME&gt;-&lt;env&gt;-run-failed</code></a></td>
+<td>An executor's execution fails, times out or is aborted. The message has the <a href="../reference/glossary.html#run-id">run ID</a>, the state machine, the time, the status, the error and cause, and a console link to the execution, never its input.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/alarms.py"><code>&lt;stack&gt;-&lt;function&gt;-errors</code></a></td>
-<td>A Lambda function's <a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html"><code>Errors</code></a> metric reaches <a href="../reference/schemas.html#awsconfig.lambda_error_alarms.errors_per_5_minutes"><code>LAMBDA_ERROR_ALARMS.errors_per_5_minutes</code></a> (1 by default) in 5 minutes. Every Lambda function of every stack has this alarm, which notifies again on recovery.</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/functions.py"><code>&lt;function&gt;-errors</code></a></td>
+<td>A Lambda function's <a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html"><code>Errors</code></a> metric reaches <a href="../reference/schemas.html#awsconfig.lambda_error_alarms.errors_per_5_minutes"><code>LAMBDA_ERROR_ALARMS.errors_per_5_minutes</code></a> (1 by default) in 5 minutes. Every Lambda function has this alarm, which notifies again on recovery.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SidecarRuleDLQAlarm</code></a></td>
-<td>A run did not start: <a href="run.html#what-starts-a-run"><code>SidecarCreatedRule</code></a>'s event is in its dead-letter queue.</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/functions.py"><code>&lt;PROJECT_NAME&gt;-&lt;env&gt;-cleanup-dlq-depth</code></a></td>
+<td>A stopped run's event is in the cleanup dead-letter queue: its run may be left <code>RUNNING</code>, and its token secret undeleted.</td>
 </tr>
 <tr>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SidecarRuleDLQAgeAlarm</code></a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SubmitterRuleDLQAgeAlarm</code></a></td>
-<td>An event has been in a dead-letter queue for an hour: a run that did not start, or an <a href="run.html#waitforsubmitter">uploader record</a> that was not saved.</td>
-</tr>
-<tr>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SyncFailedRuleAlarm</code></a></td>
-<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>SyncFailedRule</code></a> could not publish a failed run's message.</td>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/functions.py"><code>&lt;PROJECT_NAME&gt;-&lt;env&gt;-cleanup-dlq-age</code></a></td>
+<td>That event has been in the queue for an hour.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="metrics-without-a-run-dimension">Metrics without a run dimension<a class="headerlink" href="#metrics-without-a-run-dimension" title="Permanent link">&para;</a></h2>
-<p><a href="run.html#finalize">Finalize</a> writes each run's metrics as one <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>run_finalized</code></a> log line in CloudWatch's <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html">embedded metric format</a>. <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Runs</code></a> is counted by <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Environment</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Outcome</code></a>, and every other metric by <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Environment</code></a> only.</p>
-<p>No metric has a run or batch dimension, which would make a new metric for every run. The run and batch IDs are on the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>run_finalized</code></a> log line.</p>
+<p><a href="run.html#finalize">Finalize</a> writes each run's metrics as one <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>run_finalized</code></a> log line in CloudWatch's <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html">embedded metric format</a>.
+<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Runs</code></a> is counted by <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Environment</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Outcome</code></a>, and every other metric by <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>Environment</code></a> only.</p>
+<p>No metric has a run or batch dimension, which would make a new metric for every run.
+The run and batch IDs are on the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/finalize.py"><code>run_finalized</code></a> log line.</p>
 <h2 id="one-trace-per-run">One trace per run<a class="headerlink" href="#one-trace-per-run" title="Permanent link">&para;</a></h2>
-<p>With <a href="../reference/schemas.html#telemetry.enabled"><code>TELEMETRY.enabled</code></a>, every pipeline Lambda but the <a href="#the-dashboard">run explorer</a>'s sends <a href="https://opentelemetry.io/docs/concepts/signals/traces/">OpenTelemetry</a> spans. <a href="run.html#prepare">Prepare</a>'s span is the root of the run's trace, and its <a href="../reference/schemas.html#runcontext.traceparent"><code>traceparent</code></a> travels in the <a href="../reference/glossary.html#run-context">run context</a> to every later stage and into each <a href="../reference/glossary.html#map-batch">Map batch</a>, so a run of thousands of files is still one trace. Each span started in a stage carries the run's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>rapid.run.id</code></a>.</p>
-<p>The spans go as <a href="https://opentelemetry.io/docs/specs/otlp/">OTLP</a> over HTTP to the region's X-Ray endpoint, signed with each function's own role, and X-Ray stores them in the <a href="#a-setting-of-the-whole-account"><code>aws/spans</code></a> log group. Nothing leaves the account, and no collector or agent runs beside the functions.</p>
-<p>Telemetry never fails a run. An export that fails, or a flush that does not finish before the handler returns, logs a <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>span_export_failed</code></a> warning, so a missing span is never silent.</p>
+<p>With <a href="../reference/schemas.html#telemetry.enabled"><code>TELEMETRY.enabled</code></a>, every executor function but the <a href="#the-dashboard">run explorer</a> sends <a href="https://opentelemetry.io/docs/concepts/signals/traces/">OpenTelemetry</a> spans.
+<a href="run.html#what-starts-a-run">Invoke</a>'s span is the root of the run's trace, and its <a href="../reference/schemas.html#runcontext.traceparent"><code>traceparent</code></a> travels in the execution's input and the <a href="../reference/glossary.html#run-context">run context</a> to every stage and into each <a href="../reference/glossary.html#map-batch">Map batch</a>, so a run of thousands of files is still one trace.
+Each span started in a stage carries the run's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>rapid.run.id</code></a>.</p>
+<p>The spans go as <a href="https://opentelemetry.io/docs/specs/otlp/">OTLP</a> over HTTP to the region's X-Ray endpoint, signed with each function's own role, and X-Ray stores them in the <a href="#a-setting-of-the-whole-account"><code>aws/spans</code></a> log group.
+Nothing leaves the account, and no collector or agent runs beside the functions.</p>
+<p>Telemetry never fails a run.
+An export that fails, or a flush that does not finish before the handler returns, logs a <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>span_export_failed</code></a> warning, so a missing span is never silent.</p>
 <h2 id="keeping-identifying-values-out">Keeping identifying values out<a class="headerlink" href="#keeping-identifying-values-out" title="Permanent link">&para;</a></h2>
-<p>Spans carry IDs, counts, statuses, sizes, timings and error messages. Of the sidecar's values they carry only the batch ID and file paths, and they never carry contributors' Synapse user IDs or credentials.</p>
+<p>Spans carry IDs, counts, statuses, sizes, timings and error messages.
+Of the sidecar's values they carry only the batch ID and file paths, and they never carry contributors' Synapse user IDs or credentials.</p>
 <ul>
 <li><strong>Redacted by config.</strong> A file path, a file name, a sidecar key or an exception message can still identify someone. <a href="../reference/schemas.html#telemetry.redact_attributes"><code>TELEMETRY.redact_attributes</code></a> lists the <a href="#identifying-attributes">attributes</a> whose values are replaced with <code>[REDACTED]</code> before export. Prod lists the file and sidecar attributes, and cuts every span name at its first <code>:</code>, since some synapseclient span names hold a folder's name.</li>
 <li><strong>Query strings, always.</strong> Every URL's query string, which may hold a presigned URL's signature, is stripped from spans and from synapseclient's request log lines.</li>
-<li><strong>State input and output, always.</strong> The <a href="run.html">state machine</a> logs every Step Functions event without any state's input or output.</li>
+<li><strong>State input and output, always.</strong> Each <a href="run.html">state machine</a> logs every Step Functions event without any state's input or output.</li>
+<li><strong>No token, anywhere.</strong> An execution carries the name of its run's token secret, never a token. <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/check_no_token.py"><code>tools/check_no_token.py</code></a> scans the executions' histories, the log groups, the spans, the run records and the Synapse half's Pulumi state for anything shaped like a token.</li>
 </ul>
 <p><a id="identifying-attributes"></a>The attributes that <a href="../reference/schemas.html#telemetry.redact_attributes"><code>TELEMETRY.redact_attributes</code></a> can list, since their values can identify someone:</p>
 <table>
@@ -1572,7 +1617,7 @@
 <tr>
 <td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>rapid.sidecar.key</code></a></td>
 <td>every stage span</td>
-<td>the sidecar's S3 key</td>
+<td>the key the sidecar would have in the batch's folder</td>
 </tr>
 <tr>
 <td><a href="https://github.com/Sage-Bionetworks/synapsePythonClient"><code>synapse.file.name</code></a></td>
@@ -1584,15 +1629,20 @@
 <td>a span that raised</td>
 <td>the exception's message. Listing it also redacts the stack trace and the span status, which repeat the message.</td>
 </tr>
+<tr>
+<td><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/telemetry.py"><code>span.name</code></a></td>
+<td>every span</td>
+<td>the span's name: listing it cuts each name at its first <code>:</code></td>
+</tr>
 </tbody>
 </table>
 <h2 id="a-setting-of-the-whole-account">A setting of the whole account<a class="headerlink" href="#a-setting-of-the-whole-account" title="Permanent link">&para;</a></h2>
 <div class="admonition warning">
-<p class="admonition-title">Telemetry turns Transaction Search on for the whole account and region</p>
-<p>Turning telemetry on also turns on X-Ray <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html">Transaction Search</a>, a setting of the whole AWS account and region rather than of the stack (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>TransactionSearch</code></a>). Turning telemetry off, or deleting the <a href="../reference/glossary.html#pipeline-stack">pipeline stack</a>, turns it off for the whole account and region, so each environment's pipeline stack owns its account's setting.</p>
+<p class="admonition-title">Traces need Transaction Search, a setting of the whole account and region</p>
+<p>X-Ray stores spans in <code>aws/spans</code> only while <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html">Transaction Search</a> is on, a setting of the whole AWS account and region rather than of the stack.
+The stack never changes it: <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/bootstrap.sh"><code>infra/bootstrap.sh</code></a> warns when it is off, and keeps <code>aws/spans</code> for 365 days.</p>
 </div>
-<p>While Transaction Search is on, X-Ray puts every span sent in that account and region in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>aws/spans</code></a>, the pipeline's or not, and indexes 1% of them as trace summaries.</p>
-<p>An account and region hold one Transaction Search setting. A second pipeline stack there deploys with the CDK context <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>transaction_search_owned_elsewhere</code></a> set, as in <code>cdk deploy --context transaction_search_owned_elsewhere=true</code>, and leaves the setting to the stack that owns it.</p>
+<p>While Transaction Search is on, X-Ray puts every span sent in that account and region in <code>aws/spans</code>, the executors' or not, and indexes 1% of them as trace summaries.</p>
 
 
 

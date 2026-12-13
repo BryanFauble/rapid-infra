@@ -295,6 +295,8 @@
       
         
       
+        
+      
     
     
     
@@ -913,6 +915,8 @@
       
         
       
+        
+      
     
     
     
@@ -1035,6 +1039,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1282,31 +1313,39 @@
 
 
 <h1 id="rapid-intake">RAPID intake<a class="headerlink" href="#rapid-intake" title="Permanent link">&para;</a></h1>
-<p>RAPID intake registers the data that providers upload to Amazon S3 as Synapse files that point at the S3 objects, so no data is copied. A provider uploads a <a href="reference/glossary.html#batch">batch</a>: a folder of files and an <a href="https://sage-bionetworks.github.io/rddc-model/sidecar-overview.html">RDDC sidecar</a> that lists them. The sidecar's arrival starts a <a href="reference/glossary.html#run">run</a>, which checks the batch, registers each file that passes and reports the outcome.</p>
+<p>RAPID intake registers the data that providers upload to Amazon S3 as Synapse files that point at the S3 objects, so no data is copied.
+A contributor uploads a <a href="reference/glossary.html#batch">batch</a>'s files to the provider's bucket, then submits its <a href="https://sage-bionetworks.github.io/rddc-model/sidecar-overview.html">RDDC sidecar</a>, which lists them, to the project's <a href="reference/glossary.html#upload-task">Upload Task</a> in Synapse.
+Synapse invokes the <code>rapid-intake</code> <a href="reference/glossary.html#executor">executor</a> for the <a href="reference/glossary.html#run">run</a>, and the executor acts for the bucket's data manager on that run only: it checks the batch, registers each file that passes, and reports the outcome.</p>
 <p><a class="md-button md-button--primary" href="contribute/index.html">How do I send a batch?</a>
 <a class="md-button" href="contribute/checks.html">Why was my batch rejected?</a>
 <a class="md-button" href="how-it-works/access.html">Who can read the data?</a>
 <a class="md-button" href="develop/add-a-provider.html">How do I add a provider?</a></p>
 <h2 id="one-batch-from-bucket-to-synapse">One batch, from bucket to Synapse<a class="headerlink" href="#one-batch-from-bucket-to-synapse" title="Permanent link">&para;</a></h2>
-<div class="highlight"><span class="filename">In the provider&#x27;s bucket</span><pre><span></span><code>s3://rapid-dev-provider-example/example-source-dev/first-batch-01/
-├── registry/visits.csv     uploaded first
-└── _sidecar.json           uploaded last, which starts the run
+<div class="highlight"><span class="filename">In the provider&#x27;s bucket, uploaded with STS credentials from the sts folder</span><pre><span></span><code>s3://rapid-local-provider/example-source-local/local-08/
+├── docs/README.txt
+├── fhir/Patient.ndjson
+└── registry/visits.csv
 </code></pre></div>
-<div class="highlight"><span class="filename">In the provider&#x27;s Synapse project, after the run</span><pre><span></span><code>example-source-dev/first-batch-01/registry/visits.csv
+<div class="highlight"><span class="filename">In Synapse, after the submission of the batch&#x27;s _sidecar.json</span><pre><span></span><code>submissions/_sidecar.json                      version 5: the sidecar that run 118 read
+run 118 of the Upload Task                     COMPLETED SUCCEEDED, as user 3412393, submitted by 3412394
+data/example-source-local/local-08/registry/visits.csv
     a Synapse file that points at the S3 object
     rddcClass TabularFile · modality clinical_tabular · recordCount 3
-    sourceId example-source-dev · batchId first-batch-01 · submittedBy &lt;the uploader&gt;
-intake-reports/intake-report example-source-dev first-batch-01
-    the batch's report: one row per file, with its status
+    sourceId example-source-local · batchId local-08 · submittedBy 3412394
+intake-reports/intake-report example-source-local local-08
+    the batch's report: one row per file, each REGISTERED
 </code></pre></div>
-<p>The sidecar names the CSV a <a href="https://sage-bionetworks.github.io/rddc-model/data-classes.html#tabularfile"><code>rddc:TabularFile</code></a>, and that class sets its <a href="reference/schemas.html#fileannotations.modality"><code>modality</code></a>. The run adds the batch's <a href="reference/schemas.html#fileannotations.sourceid"><code>sourceId</code></a> and <a href="reference/schemas.html#fileannotations.batchid"><code>batchId</code></a>, and the Synapse user who uploaded the sidecar as <a href="reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a>. The run then messages the project's <a href="reference/schemas.html#project.notify"><code>notify</code></a> lists with a link to the <a href="contribute/after-the-run.html#the-report">report</a>.</p>
+<p>This is the worked example of <a href="contribute/send-a-batch.html">Sending a batch</a>, on the <a href="develop/local.html">local stack</a>.
+The sidecar names the CSV a <a href="https://sage-bionetworks.github.io/rddc-model/data-classes.html#tabularfile"><code>rddc:TabularFile</code></a>, and that class sets its <a href="reference/schemas.html#fileannotations.modality"><code>modality</code></a>.
+The run adds the batch's <a href="reference/schemas.html#fileannotations.sourceid"><code>sourceId</code></a> and <a href="reference/schemas.html#fileannotations.batchid"><code>batchId</code></a>, and the Synapse user who submitted the sidecar as <a href="reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a>.
+The run then messages the project's <a href="reference/schemas.html#project.notify"><code>notify</code></a> lists with a link to the <a href="contribute/after-the-run.html#the-report">report</a>.</p>
 <h2 id="find-your-path">Find your path<a class="headerlink" href="#find-your-path" title="Permanent link">&para;</a></h2>
 <div class="grid cards">
 <ul>
 <li>
 <p><strong>Contribute data</strong></p>
 <hr />
-<p>For providers: send a batch and act on its report.</p>
+<p>For contributors: send a batch and act on its report.</p>
 <ul>
 <li><a href="contribute/index.html">Before you start</a></li>
 <li><a href="contribute/send-a-batch.html">Sending a batch</a></li>
@@ -1327,11 +1366,12 @@ intake-reports/intake-report example-source-dev first-batch-01
 <li>
 <p><strong>Develop</strong></p>
 <hr />
-<p>Give a provider a bucket and a Synapse project, change the configuration, and deploy.</p>
+<p>Give a provider a bucket and a Synapse project, change the configuration, deploy, and run it all locally.</p>
 <ul>
 <li><a href="develop/add-a-provider.html">Adding a provider</a></li>
 <li><a href="develop/change-config.html">Changing the configuration</a></li>
 <li><a href="develop/deploy.html">Deploying</a></li>
+<li><a href="develop/local.html">Running the local stack</a></li>
 </ul>
 </li>
 <li>

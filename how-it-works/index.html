@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -849,6 +851,8 @@
       
         
       
+        
+      
     
     
     
@@ -971,6 +975,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1175,10 +1206,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#two-kinds-of-stack" class="md-nav__link">
+  <a href="#one-stack-per-environment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Two kinds of stack
+        One stack per environment
       </span>
     </span>
   </a>
@@ -1317,45 +1348,94 @@
 
 
 <h1 id="how-rapid-intake-works">How RAPID intake works<a class="headerlink" href="#how-rapid-intake-works" title="Permanent link">&para;</a></h1>
-<p>RAPID intake turns an upload into Synapse files without moving the data. Each provider has its own S3 bucket, connected to its own Synapse project. When a sidecar lands in a bucket, a Step Functions run checks the batch, registers each file that passes as a Synapse file pointing at its S3 object, and publishes a report to the project.</p>
+<p>RAPID intake turns a submitted batch into Synapse files without moving the data.
+Each provider has its own S3 bucket, connected to its own Synapse project.
+A contributor uploads the files to the bucket, then submits the batch's sidecar to the project's <a href="../reference/glossary.html#upload-task">Upload Task</a>.
+Synapse invokes the <a href="../reference/glossary.html#executor"><code>rapid-intake</code></a> executor for the run, and the executor acts for the bucket's <a href="../reference/glossary.html#data-manager">data manager</a> on that run only.
+Its Step Functions run checks the batch, registers each file that passes as a Synapse file pointing at its S3 object, publishes a report to the project and completes the run in Synapse.</p>
 <h2 id="the-parts">The parts<a class="headerlink" href="#the-parts" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart LR
-    subgraph provider["Provider"]
-        C["contribute.py&lt;br&gt;(STS credentials from the sts folder)"]
+    subgraph contributor["Contributor"]
+        C["contribute.py"]
     end
-    subgraph bucketstack["Bucket stack, one per provider"]
+    subgraph aws["AWS: one Pulumi stack per environment"]
         B[("Provider bucket")]
-    end
-    subgraph pipeline["Pipeline stack, one per environment"]
-        E["EventBridge rules"]
-        S["Step Functions run&lt;br&gt;Prepare → ResolveStorage → WaitForSubmitter&lt;br&gt;→ SyncFiles → Finalize"]
-        T["CloudTrail trail&lt;br&gt;of sidecar writes"]
+        I["Invoke&lt;br&gt;function URL"]
+        S["intake state machine&lt;br&gt;Prepare, ResolveStorage,&lt;br&gt;SyncFiles, Finalize"]
+        K["The run's token secret"]
         R[("Results bucket")]
+        X["Cleanup"]
     end
     subgraph synapse["Synapse"]
-        P["Provider's project:&lt;br&gt;files and reports"]
+        T["Upload Task&lt;br&gt;and its run"]
+        P["Provider's project:&lt;br&gt;data, submissions,&lt;br&gt;intake-reports"]
     end
-    C -- "files, then the sidecar" --&gt; B
-    B -- "Object Created" --&gt; E
-    B -. "sidecar write" .-&gt; T
-    T -.-&gt; E
-    E -- "a *_sidecar.json" --&gt; S
-    E -. "who wrote it" .-&gt; R
+    C -- "files, with STS credentials&lt;br&gt;from the sts folder" --&gt; B
+    C -- "sidecar, then the submission" --&gt; T
+    T -- "invokes the executor" --&gt; I
+    I -- "writes" --&gt; K
+    I -- "starts" --&gt; S
+    S -- "lists the folder" --&gt; B
     S &lt;--&gt; R
-    S -- "as the bucket's service account" --&gt; P</code></pre>
-<p>A provider's files never pass through the pipeline. The pipeline reads only the sidecar and the bucket's listing, and tells Synapse where each object is (<a href="access.html#the-pipelines-own-access">The pipeline's own access</a>).</p>
-<h2 id="two-kinds-of-stack">Two kinds of stack<a class="headerlink" href="#two-kinds-of-stack" title="Permanent link">&para;</a></h2>
-<p>Each <a href="../reference/glossary.html#provider">provider bucket</a> is a stack of its own, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>rapid-{env}-bucket-&lt;bucket_name&gt;</code></a>. Adding or retiring a provider then touches only that provider's stack, and a bucket is kept when its stack is deleted. The bucket stack holds the versioned bucket, its <a href="access.html#what-the-bucket-allows-an-upload">bucket policy</a> and its <a href="#aws-and-synapse-are-set-up-separately"><code>owner.txt</code></a>, and the bucket sends every event to EventBridge.</p>
-<p>One <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py">pipeline stack</a>, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py"><code>rapid-{env}-pipeline</code></a>, serves every bucket of an environment. The pipeline stack refers to the buckets by name from config rather than through cross-stack references, so bucket stacks come and go without the pipeline stack depending on them.</p>
-<p>The pipeline stack holds the <a href="run.html">state machine</a> and its Lambda functions, the <a href="#where-the-state-lives">results bucket</a>, the <a href="run.html#waitforsubmitter">CloudTrail trail</a> of sidecar writes, the <a href="run.html#what-starts-a-run">EventBridge rules</a>, the service accounts' <a href="../develop/deploy.html#rotate-a-service-accounts-token">token secrets</a>, and the <a href="observability.html#alarms">alarms</a> and <a href="observability.html#the-dashboard">dashboard</a>.</p>
+    S -- "as the data manager,&lt;br&gt;with the run's token" --&gt; P
+    S -- "progress, outcome" --&gt; T
+    S -. "stopped" .-&gt; X
+    X -. "deletes" .-&gt; K</code></pre>
+<p>A provider's files never pass through the executor.
+The executor reads the sidecar from Synapse and only the bucket's listing from S3, and tells Synapse where each object is (<a href="access.html#the-executors-own-access">The executors' own access</a>).</p>
+<h2 id="one-stack-per-environment">One stack per environment<a class="headerlink" href="#one-stack-per-environment" title="Permanent link">&para;</a></h2>
+<p>A Pulumi program, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py"><code>infra/</code></a>, deploys every AWS resource of an environment as one stack, named after the environment.
+The stack reads <a href="../reference/schemas.html#awsconfig"><code>config/aws/&lt;env&gt;.yaml</code></a> and <a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/&lt;env&gt;.yaml</code></a>, and runs with an AWS role, never with a Synapse credential.</p>
+<table>
+<thead>
+<tr>
+<th>Part of the stack</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One bucket per provider</td>
+<td>The provider's data, its <a href="access.html#what-the-bucket-allows-an-upload">bucket policy</a> and its <a href="../reference/glossary.html#owner-txt"><code>owner.txt</code></a> (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>provider_bucket</code></a>)</td>
+</tr>
+<tr>
+<td>The executors</td>
+<td>Invoke, the <a href="run.html">state machines</a> and their functions, Cleanup and the token key (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py"><code>Executors</code></a>)</td>
+</tr>
+<tr>
+<td>The <a href="../reference/glossary.html#results-bucket">results bucket</a></td>
+<td>Each run's working files and the batch locks</td>
+</tr>
+<tr>
+<td>The replica bucket</td>
+<td>A copy of every other bucket, in another region (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py"><code>Replication</code></a>)</td>
+</tr>
+<tr>
+<td>Alarms and the dashboard</td>
+<td>The <a href="observability.html#alarms">alarms</a>, their topic and the <a href="observability.html#the-dashboard">dashboard</a></td>
+</tr>
+</tbody>
+</table>
+<p><a href="../develop/add-a-provider.html">Adding a provider</a> lists every resource of one stack by kind, and what each one connects to in Synapse.</p>
 <h2 id="aws-and-synapse-are-set-up-separately">AWS and Synapse are set up separately<a class="headerlink" href="#aws-and-synapse-are-set-up-separately" title="Permanent link">&para;</a></h2>
-<p>The CDK app deploys only AWS resources. Each provider's Synapse project is declared in <a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/{env}.yaml</code></a> and set up after every deploy by <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>tools/setup_synapse_projects.py</code></a>, which reads the deploy's outputs.</p>
-<p>The order matters. Synapse checks that a bucket's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_bucket_stack.py"><code>owner.txt</code></a> lists the account creating a <a href="../reference/glossary.html#storage-location">storage location</a> on it. The deploy writes that file at the bucket's root, with the bucket's <a href="../reference/schemas.html#bucket.synapse_owners"><code>synapse_owners</code></a> and its <a href="../reference/glossary.html#service-account">service account</a>. A project that existed before its upload destination was set would store uploads in Synapse's default storage, so projects are never created by hand.</p>
+<p>The Pulumi stack deploys only AWS resources.
+Each provider's Synapse project is declared in <a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/&lt;env&gt;.yaml</code></a> and set up by the apply executor, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py"><code>rapid-infra-apply</code></a>, acting for the bucket's data manager on one run of the bucket's config task.
+The data manager then saves the project's Upload Task with their own credentials (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py"><code>tools/data_manager.py</code></a>).</p>
+<p>The order matters.
+Synapse checks that a bucket's <a href="../reference/glossary.html#owner-txt"><code>owner.txt</code></a> lists the user creating a <a href="../reference/glossary.html#storage-location">storage location</a> on it.
+The deploy writes that file at the bucket's root, with the bucket's <a href="../reference/schemas.html#bucket.synapse_owners"><code>synapse_owners</code></a> and its <a href="../reference/schemas.html#bucket.data_manager_id"><code>data_manager_id</code></a>, so the apply can create the project's storage locations once the deploy is done.
+A project that existed before its upload destination was set would store uploads in Synapse's default storage, so projects are never created by hand.</p>
 <h2 id="where-the-state-lives">Where the state lives<a class="headerlink" href="#where-the-state-lives" title="Permanent link">&para;</a></h2>
-<p>Synapse holds the lasting record: the registered files, each batch's report and the provenance. Each run reads the files' current state from Synapse, never from an earlier run's records, so a run's working files can expire.</p>
-<p>The pipeline's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/sync_pipeline_stack.py">results bucket</a> holds each run's working files under <a href="run.html"><code>runs/&lt;runId&gt;/</code></a>, which expire after <a href="../reference/schemas.html#sync.runs_retention_days"><code>SYNC.runs_retention_days</code></a> (365 by default). The results bucket also holds the batch locks under <a href="run.html#one-run-per-batch"><code>locks/</code></a> and the uploader records under <a href="run.html#waitforsubmitter"><code>submitters/</code></a>.</p>
+<p>Synapse holds the lasting record: the run and its outcome, the registered files, each batch's report and the provenance.
+Each run reads the files' current state from Synapse, never from an earlier run's records, so a run's working files can expire.</p>
+<p>The <a href="../reference/glossary.html#results-bucket">results bucket</a> holds:</p>
+<ul>
+<li><strong>each run's working files</strong> under <a href="run.html"><code>runs/&lt;runId&gt;/</code></a>, which expire after <a href="../reference/schemas.html#sync.runs_retention_days"><code>SYNC.runs_retention_days</code></a> (365 by default), and</li>
+<li><strong>the batch locks</strong> under <a href="run.html#one-run-per-batch"><code>locks/</code></a>.</li>
+</ul>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
-<p>A batch that outgrows a resource fails or times out. Each resource below is a config value (<a href="../develop/change-config.html">Changing the configuration</a>), and a run of the same sidecar registers only what an earlier run did not (<a href="run.html#sending-a-batch-again">Sending a batch again</a>).</p>
+<p>A batch that outgrows a resource fails or times out.
+Each resource below that config sets is a <a href="../reference/schemas.html#sync"><code>SYNC</code></a> key (<a href="../develop/change-config.html">Changing the configuration</a>), and a run of the same sidecar registers only what an earlier run did not (<a href="run.html#sending-a-batch-again">Sending a batch again</a>).</p>
 <table>
 <thead>
 <tr>
@@ -1371,6 +1451,11 @@
 <td>S3's limit on one object.</td>
 </tr>
 <tr>
+<td>One sidecar</td>
+<td>1 MiB</td>
+<td>Synapse's limit on a submitted sidecar.</td>
+</tr>
+<tr>
 <td>One invocation of <a href="run.html#prepare">Prepare</a>, <a href="run.html#syncfiles">Sync</a> or <a href="run.html#finalize">Finalize</a></td>
 <td>15 minutes</td>
 <td>Lambda's maximum, which no setting raises.</td>
@@ -1383,17 +1468,17 @@
 <tr>
 <td>One run</td>
 <td><a href="../reference/schemas.html#sync.run_timeout_hours"><code>SYNC.run_timeout_hours</code></a> (24)</td>
-<td>Config, at most 8,760. The <a href="run.html">state machine</a> times the run out.</td>
+<td>Config, at most 71, within the 72 hours the run's access token lasts. The <a href="run.html">state machine</a> times the run out.</td>
 </tr>
 <tr>
 <td>Throughput</td>
-<td><a href="../reference/schemas.html#sync.max_concurrency"><code>SYNC.max_concurrency</code></a> (20) Sync invocations at once</td>
-<td>Config. Synapse's request rate is the real limit, and runs at the same time share it.</td>
+<td><a href="../reference/schemas.html#sync.max_concurrency"><code>SYNC.max_concurrency</code></a> (20) Sync invocations at once, across every run</td>
+<td>Config: Sync's reserved concurrency, so that runs at the same time share it, and a throttled Map batch waits for a slot. Synapse's request rate is the real limit.</td>
 </tr>
 <tr>
-<td>Waiting for the uploader</td>
-<td><a href="../reference/schemas.html#sync.submitter_wait_seconds"><code>SYNC.submitter_wait_seconds</code></a> (300)</td>
-<td>Config, at most 840, so that the waiting function stays within Lambda's 15 minutes.</td>
+<td>Runs starting at once</td>
+<td>5 invocations of Invoke</td>
+<td>Its reserved concurrency, so that requests to its public URL cannot take the account's. Synapse tries a throttled invocation again later.</td>
 </tr>
 <tr>
 <td>Message recipients</td>
@@ -1415,8 +1500,8 @@
 <h2 id="in-this-section">In this section<a class="headerlink" href="#in-this-section" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="run.html">A run, step by step</a>: one run through its stages, what every run guarantees, and what sending a batch again changes.</li>
-<li><a href="access.html">Storage and access</a>: who can upload, who can read, and what the bucket refuses.</li>
-<li><a href="synapse.html">What Synapse gets</a>: the files, annotations, report, message and provenance that a run writes.</li>
+<li><a href="access.html">Storage and access</a>: who can upload, submit and read, what the bucket refuses, and what the executors may do.</li>
+<li><a href="synapse.html">What Synapse gets</a>: the files, annotations, report, message, provenance and run outcome that a run writes.</li>
 <li><a href="observability.html">Observability</a>: the logs, metrics, traces and alarms, and what they keep out.</li>
 </ul>
 

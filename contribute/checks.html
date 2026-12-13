@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -671,6 +673,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#refused-at-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Refused at submission
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-sidecar-and-its-folder" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -940,6 +953,8 @@
       
         
       
+        
+      
     
     
     
@@ -1062,6 +1077,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1255,6 +1297,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#refused-at-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Refused at submission
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-sidecar-and-its-folder" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1388,9 +1441,45 @@
 
 
 <h1 id="what-rejects-a-batch">What rejects a batch<a class="headerlink" href="#what-rejects-a-batch" title="Permanent link">&para;</a></h1>
-<p>A run checks the sidecar and its folder before any file. Any issue there rejects the whole batch, and no file is registered. A finding about one file leaves only that file unregistered (<a href="after-the-run.html#statuses">Statuses</a>).</p>
-<p>The sidecar's row in the report lists every issue, separated by <code>;</code> (<a href="after-the-run.html#statuses">Statuses</a>). Fix each issue as its row below says, then send a <a href="after-the-run.html#send-a-corrected-batch">corrected batch</a>.</p>
+<p>A batch can be turned away twice: by Synapse when you submit it, and by the run.</p>
+<ul>
+<li><strong>At submission.</strong> Synapse refuses the submission, and no run starts (<a href="#refused-at-submission">Refused at submission</a>).</li>
+<li><strong>In the run.</strong> The run checks the sidecar and its folder before any file. Any issue there rejects the whole batch, and no file is registered. A finding about one file leaves only that file unregistered (<a href="after-the-run.html#statuses">Statuses</a>).</li>
+</ul>
+<p>A rejected batch's run still completes, with the outcome <a href="../reference/schemas.html#outcome.succeeded_with_findings"><code>SUCCEEDED_WITH_FINDINGS</code></a>.
+The sidecar's row in the report lists every issue, separated by <code>;</code> (<a href="after-the-run.html#statuses">Statuses</a>).
+Fix each issue as its row below says, then send a <a href="after-the-run.html#send-a-corrected-batch">corrected batch</a>.</p>
+<h2 id="refused-at-submission">Refused at submission<a class="headerlink" href="#refused-at-submission" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> stops with Synapse's error, after it uploads the data files and before any run starts.</p>
+<table>
+<thead>
+<tr>
+<th>Synapse refuses a submission</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>from anyone but the <a href="../reference/glossary.html#upload-task">Upload Task</a>'s assignee, or a member of the assignee team</td>
+<td>Submit as the task's <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a>.</td>
+</tr>
+<tr>
+<td>without an accepted attestation text version</td>
+<td>Pass the project's <a href="../reference/schemas.html#project.attestation_text_version"><code>attestation_text_version</code></a> as <a href="send-a-batch.html#upload-and-submit-the-batch"><code>--attest</code></a>.</td>
+</tr>
+<tr>
+<td>whose sidecar is larger than 1 MiB</td>
+<td>Split the batch into batches whose sidecars are smaller.</td>
+</tr>
+<tr>
+<td>whose sidecar does not match the project's <a href="../reference/schemas.html#project.sidecar_schema_id"><code>sidecar_schema_id</code></a>, or has no string <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a></td>
+<td>Validate the sidecar with <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a>, and fix every error.</td>
+</tr>
+</tbody>
+</table>
+<p>Running <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> again after the fix skips the files already uploaded, and submits the sidecar.</p>
 <h2 id="the-sidecar-and-its-folder">The sidecar and its folder<a class="headerlink" href="#the-sidecar-and-its-folder" title="Permanent link">&para;</a></h2>
+<p>The batch's folder is the one that the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names in the project's bucket.</p>
 <table>
 <thead>
 <tr>
@@ -1407,8 +1496,8 @@
 </tr>
 <tr>
 <td><code>the sidecar is at the bucket's root …</code></td>
-<td>The sidecar is at the top of the bucket. A batch is a folder.</td>
-<td>Upload the batch to <code>&lt;sourceId&gt;/&lt;batchId&gt;/</code>.</td>
+<td>The sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names no folder in the project's bucket: another bucket, or the bucket's root. A batch is a folder.</td>
+<td>Draft the sidecar with your bucket's <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--bucket</code></a> and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--prefix '{sourceId}/{batchId}/'</code></a>.</td>
 </tr>
 <tr>
 <td><code>the folder `…` has `…`, which cannot name a Synapse folder …</code></td>
@@ -1417,18 +1506,19 @@
 </tr>
 <tr>
 <td><code>another sidecar is in this folder or below it: `…`</code></td>
-<td>The batch's folder or one of its subfolders holds a second <a href="../reference/glossary.html#sidecar"><code>*_sidecar.json</code></a>.</td>
-<td>Send a <a href="after-the-run.html#send-a-corrected-batch">corrected batch</a>, whose new folder holds one sidecar.</td>
+<td>The batch's folder in the bucket, or one of its subfolders, holds an object whose name ends in <a href="../reference/glossary.html#sidecar"><code>_sidecar.json</code></a>.</td>
+<td>Send a <a href="after-the-run.html#send-a-corrected-batch">corrected batch</a>, whose new folder holds no sidecar.</td>
 </tr>
 <tr>
-<td><code>the sidecar differs from the one first received in this folder …</code></td>
-<td>A sidecar was sent again with other bytes than the first version the bucket kept. A received sidecar cannot change.</td>
+<td><code>the sidecar differs from the one first accepted for this folder …</code></td>
+<td>A sidecar was submitted with other bytes than the one that the folder's files were registered from. An accepted sidecar cannot change.</td>
 <td>Send the changed sidecar as a <a href="after-the-run.html#send-a-corrected-batch">corrected batch</a>.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="rules-this-pipeline-adds">Rules this pipeline adds<a class="headerlink" href="#rules-this-pipeline-adds" title="Permanent link">&para;</a></h2>
-<p>These are this pipeline's rules, not the RDDC model's, so <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> does not check them. The <a href="send-a-batch.html#naming-rules">naming rules</a> list the characters that a Synapse name allows.</p>
+<p>These are this pipeline's rules, not the RDDC model's, so <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> does not check them.
+The <a href="send-a-batch.html#naming-rules">naming rules</a> list the characters that a Synapse name allows.</p>
 <table>
 <thead>
 <tr>
@@ -1441,12 +1531,12 @@
 <tr>
 <td><code>the sidecar is in `…`, not `s3://&lt;bucket&gt;/&lt;sourceId&gt;/&lt;batchId&gt;/` …</code></td>
 <td>The sidecar's folder is <code>&lt;sourceId&gt;/&lt;batchId&gt;/</code>.</td>
-<td>Draft the sidecar with <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--prefix '{sourceId}/{batchId}/'</code></a>, and upload it with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>, which writes to the folder that the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names.</td>
+<td>Draft the sidecar with <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--prefix '{sourceId}/{batchId}/'</code></a>.</td>
 </tr>
 <tr>
 <td><code>`url` `…` is not the sidecar's folder `…`</code></td>
-<td><a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is <code>s3://&lt;bucket&gt;/&lt;folder&gt;/</code>, the sidecar's own folder, ending in <code>/</code>.</td>
-<td>Upload the sidecar to the folder that its <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names, as <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> does.</td>
+<td><a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is <code>s3://&lt;bucket&gt;/&lt;folder&gt;/</code>, ending in <code>/</code>.</td>
+<td>Draft the sidecar with <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--prefix '{sourceId}/{batchId}/'</code></a>, which ends the <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> in <code>/</code>.</td>
 </tr>
 <tr>
 <td><code>`sourceId` `…` is not the bucket's `…`</code></td>
@@ -1481,11 +1571,16 @@
 </tbody>
 </table>
 <h2 id="the-rddc-validator">The RDDC validator<a class="headerlink" href="#the-rddc-validator" title="Permanent link">&para;</a></h2>
-<p>Each run checks the sidecar with the RDDC model's own validator, <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate --no-data</code></a>, at the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/rddc_sidecar.py">commit this pipeline pins</a>. With <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--no-data</code></a>, the validator checks the sidecar without reading the data files. Each error it finds is an issue, written <code>&lt;rule&gt; at &lt;JSON pointer&gt;: &lt;message&gt;</code>, and its warnings reject nothing. The message lists at most 50 validator errors, then how many more there are.</p>
+<p>Each run checks the sidecar with the RDDC model's own validator, <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate --no-data</code></a>, at the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/rddc_sidecar.py">commit this pipeline pins</a>.
+With <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--no-data</code></a>, the validator checks the sidecar without reading the data files.
+Each error it finds is an issue, written <code>&lt;rule&gt; at &lt;JSON pointer&gt;: &lt;message&gt;</code>, and its warnings reject nothing.
+The message lists at most 50 validator errors, then how many more there are.</p>
 <p>The validator checks the <a href="https://sage-bionetworks.github.io/rddc-model/reference.html">sidecar schema</a> and the <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#rules-beyond-json-schema">rules beyond JSON Schema</a>, such as unique <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>@id</code></a>s, a non-empty subjects table and every inferred value confirmed.</p>
-<p>To fix validator errors, run <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> on your machine, which finds the same errors. The model's <a href="https://sage-bionetworks.github.io/rddc-model/mistakes.html">common mistakes</a> shows frequent errors, each with a corrected example.</p>
+<p>To fix validator errors, run <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> on your machine, which finds the same errors.
+The model's <a href="https://sage-bionetworks.github.io/rddc-model/mistakes.html">common mistakes</a> shows frequent errors, each with a corrected example.</p>
 <h2 id="what-no-run-checks">What no run checks<a class="headerlink" href="#what-no-run-checks" title="Permanent link">&para;</a></h2>
-<p>No run reads a data file. The <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>md5</code></a> is recorded on the Synapse file and never compared with the bytes, and a file's content is never inspected.</p>
+<p>No run reads a data file.
+The <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>md5</code></a> is recorded on the Synapse file and never compared with the bytes, and a file's content is never inspected.</p>
 
 
 

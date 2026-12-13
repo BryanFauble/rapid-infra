@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -888,6 +890,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#the-runs-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The run's outcome
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -943,6 +956,8 @@
       
         
           
+        
+      
         
       
         
@@ -1073,6 +1088,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1320,6 +1362,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#the-runs-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The run's outcome
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1408,7 +1461,7 @@
 
 
 <h1 id="what-synapse-gets">What Synapse gets<a class="headerlink" href="#what-synapse-gets" title="Permanent link">&para;</a></h1>
-<p>A run writes to the bucket's Synapse project as the bucket's <a href="../reference/glossary.html#service-account">service account</a>.</p>
+<p>A run writes to its Upload Task's project, acting for the bucket's <a href="../reference/glossary.html#data-manager">data manager</a> with the run's token.</p>
 <table>
 <thead>
 <tr>
@@ -1421,7 +1474,7 @@
 <tbody>
 <tr>
 <td><a href="#files-that-point-at-the-bucket">Files</a></td>
-<td>at each object's S3 key, as a path in the project</td>
+<td>at each object's S3 key, as a path under the project's <code>data</code> folder</td>
 <td>each run, for each file without a finding</td>
 <td>updates a file only where it differs (<a href="run.html#sending-a-batch-again">Sending a batch again</a>)</td>
 </tr>
@@ -1434,7 +1487,7 @@
 <tr>
 <td><a href="#the-report">The report</a></td>
 <td>a <a href="../reference/glossary.html#recordset">RecordSet</a> in <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a></td>
-<td>each run that finds its project</td>
+<td>each run that reaches <a href="run.html#finalize">Finalize</a></td>
 <td>adds a version only when the rows differ</td>
 </tr>
 <tr>
@@ -1449,10 +1502,17 @@
 <td>each run that is not rejected</td>
 <td>gets its own</td>
 </tr>
+<tr>
+<td><a href="#the-runs-outcome">The run's outcome</a></td>
+<td>the run of the <a href="../reference/glossary.html#upload-task">Upload Task</a></td>
+<td>each run, by Finalize or <a href="run.html#cleanup">Cleanup</a></td>
+<td>completes its own run</td>
+</tr>
 </tbody>
 </table>
 <h2 id="files-that-point-at-the-bucket">Files that point at the bucket<a class="headerlink" href="#files-that-point-at-the-bucket" title="Permanent link">&para;</a></h2>
-<p>Each registered file is a Synapse file entity with an external S3 file handle, at the same path in the project as its key in the bucket (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py"><code>index_file</code></a>). No byte is copied or read.</p>
+<p>Each registered file is a Synapse file entity with an external S3 file handle, at the same path under the project's <code>data</code> folder as its key in the bucket (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py"><code>index_file</code></a>).
+No byte is copied or read.</p>
 <table>
 <thead>
 <tr>
@@ -1473,39 +1533,53 @@
 <td>Size</td>
 <td>the object's size in Prepare's listing of the folder</td>
 </tr>
+<tr>
+<td>Storage location</td>
+<td>the Upload Task's storage location without STS, on the bucket</td>
+</tr>
 </tbody>
 </table>
-<p>Mirroring the path keeps a file easy to find from either side. It is also why every folder and file name in a batch must be a valid Synapse name (<a href="../contribute/checks.html#rules-this-pipeline-adds">Rules this pipeline adds</a>).</p>
+<p>Mirroring the path keeps a file easy to find from either side.
+It is also why every folder and file name in a batch must be a valid Synapse name (<a href="../contribute/checks.html#rules-this-pipeline-adds">Rules this pipeline adds</a>).</p>
+<p><strong>Example:</strong> the worked example's <code>example-source-local/local-08/registry/visits.csv</code> is the Synapse file <code>syn9603192</code>, at <code>data/example-source-local/local-08/registry/visits.csv</code> (<a href="../contribute/find-your-files.html#open-one-file">Finding your files</a>).</p>
 <h2 id="annotations">Annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p>Each file gets annotations from five places (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_prepare/receipt.py"><code>file_metadata</code></a>). <a href="../reference/schemas.html#fileannotations">FileAnnotations</a> lists every key.</p>
+<p>Each file gets annotations from five places (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_prepare/receipt.py"><code>file_metadata</code></a>).
+<a href="../reference/schemas.html#fileannotations">FileAnnotations</a> lists every key.</p>
 <ul>
 <li><strong>The file's class.</strong> <a href="../reference/schemas.html#fileannotations.modality"><code>modality</code></a> comes from the RDDC class table, not from the sidecar. <a href="../reference/schemas.html#fileannotations.rddcclass"><code>rddcClass</code></a> is the class without <code>rddc:</code>.</li>
 <li><strong>The file's own fields.</strong> The file's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>@id</code></a> becomes <a href="../reference/schemas.html#fileannotations.rddcfileid"><code>rddcFileId</code></a>. Each field of the file's class that holds a string, number, boolean or list of strings becomes an annotation of the same name, such as <a href="../reference/schemas.html#fileannotations.recordcount"><code>recordCount</code></a> or <a href="https://sage-bionetworks.github.io/rddc-model/describing-files.html#how-the-data-was-produced-measurementtechnique"><code>measurementTechnique</code></a>.</li>
 <li><strong>Extensions and file sets.</strong> Each <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#extension"><code>additionalProperty</code></a> extension <a href="https://sage-bionetworks.github.io/rddc-model/concepts.html#extensions-and-hints"><code>ext:&lt;namespace&gt;:&lt;key&gt;</code></a> becomes the annotation <code>ext.&lt;namespace&gt;.&lt;key&gt;</code>. Membership of a file set adds <a href="../reference/schemas.html#fileannotations.filesetid"><code>fileSetId</code></a> and <a href="../reference/schemas.html#fileannotations.conformsto"><code>conformsTo</code></a>.</li>
 <li><strong>Sensitivity.</strong> Each of the six flags takes the value that the class fixes, else the file's, else the batch's, else the class default. A flag still unset takes the value that claims less: <code>true</code> for the four <a href="../reference/schemas.html#fileannotations"><code>contains*</code></a> flags, and <code>false</code> for <a href="../reference/schemas.html#fileannotations.synthetic"><code>synthetic</code></a> and <a href="../reference/schemas.html#fileannotations.directidentifiersremoved"><code>directIdentifiersRemoved</code></a>.</li>
-<li><strong>The batch and the run.</strong> <a href="../reference/schemas.html#fileannotations.sourceid"><code>sourceId</code></a>, <a href="../reference/schemas.html#fileannotations.batchid"><code>batchId</code></a>, <a href="../reference/schemas.html#fileannotations.contributorid"><code>contributorId</code></a>, <a href="../reference/schemas.html#fileannotations.sidecarid"><code>sidecarId</code></a>, <a href="../reference/schemas.html#fileannotations.sidecarversion"><code>sidecarVersion</code></a>, and <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a>, the Synapse user who uploaded the sidecar (<a href="run.html#waitforsubmitter">WaitForSubmitter</a>).</li>
+<li><strong>The batch and the run.</strong> <a href="../reference/schemas.html#fileannotations.sourceid"><code>sourceId</code></a>, <a href="../reference/schemas.html#fileannotations.batchid"><code>batchId</code></a>, <a href="../reference/schemas.html#fileannotations.contributorid"><code>contributorId</code></a>, <a href="../reference/schemas.html#fileannotations.sidecarid"><code>sidecarId</code></a>, <a href="../reference/schemas.html#fileannotations.sidecarversion"><code>sidecarVersion</code></a>, and <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a>, the Synapse user who submitted the sidecar, as the run records it.</li>
 </ul>
 <p>What a run guarantees about annotations:</p>
 <ul>
-<li><strong>Not copied.</strong> The pipeline copies no subject IDs, descriptions, nested objects or file-handle fields, and none of the sidecar's own fields such as <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorContact</code></a>. Subject IDs and contact details stay in the sidecar, in the bucket.</li>
+<li><strong>Not copied.</strong> The executor copies no subject IDs, descriptions, nested objects or file-handle fields, and none of the sidecar's own fields such as <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorContact</code></a>. Subject IDs and contact details stay in the sidecar, in the <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder, which has the project's sharing settings.</li>
 <li><strong>Only its own keys.</strong> A run compares and replaces only the keys it owns, so an annotation that someone adds to a file in Synapse is kept.</li>
 </ul>
 <h2 id="the-report">The report<a class="headerlink" href="#the-report" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>A RecordSet per batch.</strong> Each batch's report is a <a href="../reference/glossary.html#recordset">RecordSet</a> in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder, apart from the data folders. A run adds a version only when its rows differ from the latest version's (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/report.py"><code>store_report</code></a>).</li>
-<li><strong>Apart from the data.</strong> The report's CSV is in Synapse's own storage, never in the <a href="../reference/glossary.html#provider">provider bucket</a>, so opening the report takes <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it, from the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or its <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, and no access to the bucket.</li>
+<li><strong>A RecordSet per batch.</strong> Each batch's report is a <a href="../reference/glossary.html#recordset">RecordSet</a> in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder, apart from the data. A run adds a version only when its rows differ from the latest version's (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/report.py"><code>store_report</code></a>).</li>
+<li><strong>Apart from the data.</strong> The report's CSV is in Synapse's own storage, never in the provider bucket, so opening the report takes <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it, from the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or its <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, and no access to the bucket.</li>
 </ul>
 <p><a href="../contribute/after-the-run.html#the-report">The report</a> describes the report's rows and columns.</p>
 <h2 id="the-message">The message<a class="headerlink" href="#the-message" title="Permanent link">&para;</a></h2>
-<p>Each run that publishes a report sends one Synapse message to the project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists for its outcome (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/report.py"><code>send_message</code></a>). Synapse delivers messages by email, so the message carries only a notice, the report's link and the <a href="../reference/glossary.html#run-id">run ID</a>, never a path, file name or finding.</p>
-<p>The paths, names and findings stay in the report, behind the project's <a href="../reference/glossary.html#sharing-settings">sharing settings</a>. <a href="../contribute/after-the-run.html#outcomes">Outcomes</a> lists who gets each outcome's message.</p>
+<p>Each run that publishes a report sends one Synapse message to the project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists for its outcome (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/report.py"><code>send_message</code></a>).
+Synapse delivers messages by email, so the message carries only a notice, the report's link and the <a href="../reference/glossary.html#run-id">run ID</a>, never a path, file name or finding.</p>
+<p>The paths, names and findings stay in the report, behind the project's <a href="../reference/glossary.html#sharing-settings">sharing settings</a>.
+<a href="../contribute/after-the-run.html#outcomes">Outcomes</a> lists who gets each outcome's message.</p>
 <h2 id="provenance">Provenance<a class="headerlink" href="#provenance" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>One activity per run.</strong> Each run that is not rejected has one <a href="../reference/glossary.html#provenance-activity">provenance activity</a>, <code>intake &lt;sourceId&gt; &lt;batchId&gt;</code> (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/indexer.py"><code>create_activity</code></a>).</li>
-<li><strong>The sidecar, by version.</strong> The activity lists the sidecar as used, by its URL <code>https://&lt;bucket&gt;.s3.amazonaws.com/&lt;key&gt;</code>, since Synapse rejects an <code>s3://</code> URL there. The URL ends in <code>?versionId=</code> and the version the run read, so a sidecar sent again later never changes what an earlier run's activity points at.</li>
+<li><strong>The sidecar, by version.</strong> The activity lists the submitted sidecar as used: its file in the <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder, at the version that the run read. A sidecar submitted again later is a newer version, so it never changes what an earlier run's activity points at.</li>
 <li><strong>Linked to what the run wrote.</strong> Each file the run writes has its current version linked to the activity, and so does a file whose current version has no activity. A file that the run leaves <a href="../contribute/after-the-run.html#registered-messages"><code>unchanged</code></a> keeps the activity it had.</li>
 <li><strong>Deleted when unused.</strong> <a href="run.html#finalize">Finalize</a> deletes the run's activity when no file is linked to it, as after a run in which every file was <a href="../contribute/after-the-run.html#registered-messages"><code>unchanged</code></a>. Finalize also deletes an earlier run's activity once the run's in-place updates have moved the last file off it.</li>
 </ul>
+<p><strong>Example:</strong> the worked example's three files are linked to the activity <code>intake example-source-local local-08</code>, which used version 5 of <code>syn9602628</code>, the sidecar that run <code>118</code> read.</p>
+<h2 id="the-runs-outcome">The run's outcome<a class="headerlink" href="#the-runs-outcome" title="Permanent link">&para;</a></h2>
+<p><a href="run.html#finalize">Finalize</a> completes the run in Synapse with its <a href="../reference/glossary.html#outcome">outcome</a> and the report's CSV as the run's result.
+A run that ends any other way is completed <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a> by <a href="run.html#cleanup">Cleanup</a>.
+A <a href="../reference/schemas.html#outcome.succeeded"><code>SUCCEEDED</code></a> run of an Upload Task with a <a href="../reference/schemas.html#project.next_task_template"><code>next_task_template</code></a> makes Synapse start the next task (<a href="run.html#the-next-task">The next task</a>).</p>
 
 
 

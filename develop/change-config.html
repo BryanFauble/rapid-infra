@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -846,6 +848,8 @@
       
         
       
+        
+      
     
     
     
@@ -1017,10 +1021,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-synth-checks" class="md-nav__link">
+  <a href="#what-the-checks-catch" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        What synth checks
+        What the checks catch
       </span>
     </span>
   </a>
@@ -1051,6 +1055,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1266,10 +1297,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#what-synth-checks" class="md-nav__link">
+  <a href="#what-the-checks-catch" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        What synth checks
+        What the checks catch
       </span>
     </span>
   </a>
@@ -1330,6 +1361,8 @@
       
         
       
+        
+      
     
     
     
@@ -1362,7 +1395,8 @@
 
 
 <h1 id="changing-the-configuration">Changing the configuration<a class="headerlink" href="#changing-the-configuration" title="Permanent link">&para;</a></h1>
-<p>Change a setting of the CDK app or of a Synapse project, in a pull request whose checks test the change. <a href="../reference/schemas.html">Configuration and records</a> lists every key with its default.</p>
+<p>Change a setting of the stack or of a Synapse project in a pull request, whose checks test the change.
+<a href="../reference/schemas.html">Configuration and records</a> lists every key with its default.</p>
 <table>
 <thead>
 <tr>
@@ -1374,18 +1408,20 @@
 <tbody>
 <tr>
 <td><a href="../reference/schemas.html#awsconfig"><code>config/aws/</code></a></td>
-<td>the CDK app</td>
-<td>synth</td>
+<td>the Pulumi stack</td>
+<td><code>pulumi up</code>, and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py"><code>tools/data_manager.py</code></a> for each bucket's values</td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/</code></a></td>
 <td>each bucket's Synapse project</td>
-<td>the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a> after each deploy, and synth</td>
+<td><code>pulumi up</code>, which gives the apply executor each project's template and the intake executor each project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists, and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py"><code>tools/data_manager.py</code></a> for the Upload Task</td>
 </tr>
 </tbody>
 </table>
 <h2 id="change-an-aws-setting">Change an AWS setting<a class="headerlink" href="#change-an-aws-setting" title="Permanent link">&para;</a></h2>
-<p>Synth loads <a href="../reference/schemas.html#awsconfig"><code>config/aws/base.yaml</code></a>, then deep-merges <a href="../reference/schemas.html#awsconfig"><code>config/aws/{env}.yaml</code></a> over it. The environment's file wins. Nested mappings merge key by key, and a list or a scalar from the environment's file is taken whole.</p>
+<p>The program loads <a href="../reference/schemas.html#awsconfig"><code>config/aws/base.yaml</code></a>, then deep-merges <a href="../reference/schemas.html#awsconfig"><code>config/aws/&lt;env&gt;.yaml</code></a> over it.
+The environment's file wins.
+Nested mappings merge key by key, and a list or a scalar from the environment's file is taken whole.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Every environment</label><label for="__tabbed_1_2">One environment</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
@@ -1401,21 +1437,56 @@
 </div>
 </div>
 <p>Open a pull request with the change.</p>
-<p><strong>Result:</strong> <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/pr-check.yaml"><code>pr-check.yaml</code></a> runs the tests and a synth of <a href="deploy.html#environments"><code>dev</code></a>. The tests load every environment's config. Synth stops and names the key that fails a check (<a href="#what-synth-checks">What synth checks</a>). Merging the change deploys it (<a href="deploy.html#ship-a-change">Ship a change</a>).</p>
-<p>A stage's memory, the Map's size and a run's timing are <a href="../reference/schemas.html#sync"><code>SYNC</code></a> keys. <a href="../how-it-works/index.html#limits">Limits</a> says which limit each key raises. <a href="../reference/schemas.html#sync.files_per_batch"><code>files_per_batch</code></a> and <a href="../reference/schemas.html#sync.max_concurrency"><code>max_concurrency</code></a> share Synapse's request rate, so measure a large batch in the <a href="deploy.html#deploy-the-sandbox">sandbox</a> before raising either.</p>
+<p><strong>Result:</strong> <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/pr-check.yaml"><code>pr-check.yaml</code></a> runs the tests, which load every environment's config and stop at the key that fails a check (<a href="#what-the-checks-catch">What the checks catch</a>).
+Merging the change deploys it (<a href="deploy.html#ship-a-change">Ship a change</a>).</p>
+<p>A stage's memory, the Map's size and a run's timing are <a href="../reference/schemas.html#sync"><code>SYNC</code></a> keys.
+<a href="../how-it-works/index.html#limits">Limits</a> says which limit each key raises.
+<a href="../reference/schemas.html#sync.files_per_batch"><code>files_per_batch</code></a> and <a href="../reference/schemas.html#sync.max_concurrency"><code>max_concurrency</code></a> share Synapse's request rate, so measure a large batch in the <a href="deploy.html#deploy-from-a-laptop">sandbox</a> before raising either.</p>
 <h2 id="change-a-projects-synapse-setup">Change a project's Synapse setup<a class="headerlink" href="#change-a-projects-synapse-setup" title="Permanent link">&para;</a></h2>
-<p>Edit the project in <a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/{env}.yaml</code></a>, and open a pull request with the change, as for an AWS setting.</p>
-<p><strong>Result:</strong> after the next deploy, the setup script makes the project's sharing and its <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's sharing match the file exactly, removing every principal the file does not list (<a href="../how-it-works/access.html#sharing-matches-config">Sharing matches config</a>).</p>
-<h2 id="what-synth-checks">What synth checks<a class="headerlink" href="#what-synth-checks" title="Permanent link">&para;</a></h2>
-<p>Synth validates the merged AWS config and the Synapse template against their <a href="../reference/schemas.html">schemas</a>. Each check that fails stops synth with the place of the error, such as <code>BUCKETS[0].bucket_name</code>.</p>
+<p>Edit the project in <a href="../reference/schemas.html#synapsetemplate"><code>config/synapse/&lt;env&gt;.yaml</code></a>, and open a pull request with the change, as for an AWS setting.
+Once it is merged and deployed, the change reaches Synapse in one of three ways:</p>
+<table>
+<thead>
+<tr>
+<th>Keys</th>
+<th>Reach Synapse</th>
+<th>With</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../reference/schemas.html#project.name"><code>name</code></a>, <a href="../reference/schemas.html#project.sts_folder"><code>sts_folder</code></a>, <a href="../reference/schemas.html#project.submissions_folder"><code>submissions_folder</code></a>, <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a>'s access to the submissions folder, <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> and <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a></td>
+<td>at the next apply</td>
+<td><code>python tools/data_manager.py --env &lt;env&gt; --bucket &lt;bucket_name&gt; apply</code>, as the bucket's data manager (<a href="add-a-provider.html#3-set-up-the-synapse-project">Set up the Synapse project</a>)</td>
+</tr>
+<tr>
+<td><a href="../reference/schemas.html#project.sidecar_schema_id"><code>sidecar_schema_id</code></a>, <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a> and <a href="../reference/schemas.html#project.next_task_template"><code>next_task_template</code></a></td>
+<td>when the Upload Task is saved again</td>
+<td><code>python tools/data_manager.py --env &lt;env&gt; --bucket &lt;bucket_name&gt; upload-task</code>, as the bucket's data manager (<a href="add-a-provider.html#4-save-the-upload-task">Save the Upload Task</a>)</td>
+</tr>
+<tr>
+<td><a href="../reference/schemas.html#project.notify"><code>notify</code></a></td>
+<td>at the deploy itself</td>
+<td>the intake state machine's definition, which every run reads</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result:</strong> after the apply, the project's and its folders' sharing settings match the file exactly, and every principal the file does not list is removed (<a href="../how-it-works/access.html#sharing-matches-config">Sharing matches config</a>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Renaming a project makes a new one</p>
+<p>Project names are global in Synapse, so a new <a href="../reference/schemas.html#project.name"><code>name</code></a> makes the apply create a new project.
+Rename the project in Synapse first.</p>
+</div>
+<h2 id="what-the-checks-catch">What the checks catch<a class="headerlink" href="#what-the-checks-catch" title="Permanent link">&para;</a></h2>
+<p>The program, and the tests that load every environment's config, validate the merged AWS config and the Synapse template against their <a href="../reference/schemas.html">schemas</a>.
+Each check that fails stops with the place of the error, such as <code>BUCKETS[0].bucket_name</code>.</p>
 <ul>
 <li>A key that its object's schema does not have, or a value that the key's schema does not allow.</li>
 <li>Two buckets with one <a href="../reference/schemas.html#bucket.bucket_name"><code>bucket_name</code></a>.</li>
 <li>A <a href="../reference/schemas.html#bucket.source_id"><code>source_id</code></a> or <a href="../reference/schemas.html#bucket.contributor_id"><code>contributor_id</code></a> that does not match the pinned RDDC sidecar schema's pattern.</li>
-<li>Two projects with one <a href="../reference/schemas.html#project.name"><code>name</code></a> or one <a href="../reference/schemas.html#project.bucket"><code>bucket</code></a>.</li>
-<li>A bucket with no project.</li>
-<li>An ID listed as a team in one place of a project and as a user in another.</li>
-<li>An ID under two levels of one <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>.</li>
+<li>Two projects with one <a href="../reference/schemas.html#project.name"><code>name</code></a> or one <a href="../reference/schemas.html#project.bucket"><code>bucket</code></a>, a bucket with no project, and a <a href="../reference/schemas.html#project.bucket"><code>$ref</code></a> that names no bucket.</li>
+<li>An ID listed as a team in one place of a project and as a user in another, and Synapse's public groups in any ACL (<a href="../reference/schemas.html#principals">Principals</a>).</li>
+<li>An ID under two levels of one <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>, <a href="../reference/schemas.html#project.sts_acl"><code>sts_acl</code></a> or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, and the bucket's data manager in any of them, who administers the project already.</li>
 <li><a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists that hold more than 50 distinct IDs together.</li>
 </ul>
 

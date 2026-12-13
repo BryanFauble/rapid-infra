@@ -295,6 +295,8 @@
       
         
       
+        
+      
     
     
     
@@ -844,6 +846,8 @@
       
         
       
+        
+      
     
     
     
@@ -966,6 +970,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1154,6 +1185,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         AwsConfig
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#executor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Executor
       </span>
     </span>
   </a>
@@ -1466,6 +1508,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#executor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Executor
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#sync" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1745,19 +1798,27 @@
 <span class="c1"># example names and fake IDs (100000N is a Synapse team, 200000N a user). Each comment says what</span>
 <span class="c1"># its key does; the Bucket table of docs/reference/schemas.md describes each key in full</span>
 <span class="nt">BUCKETS</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">bucket_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rapid-dev-provider-example</span><span class="w">  </span><span class="c1"># the S3 bucket's name, globally unique; it also ends the stack's name</span>
-<span class="w">    </span><span class="nt">service_account_id</span><span class="p">:</span><span class="w"> </span><span class="s">"2000003"</span><span class="w">    </span><span class="c1"># the Synapse user the pipeline runs as for this bucket</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">bucket_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rapid-dev-provider-example</span><span class="w">  </span><span class="c1"># the S3 bucket's name, globally unique</span>
+<span class="w">    </span><span class="nt">data_manager_id</span><span class="p">:</span><span class="w"> </span><span class="s">"2000003"</span><span class="w">    </span><span class="c1"># the Synapse user the pipeline runs as for this bucket</span>
 <span class="w">    </span><span class="nt">source_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">example-source-dev</span><span class="w">    </span><span class="c1"># a sidecar's sourceId must equal it</span>
 <span class="w">    </span><span class="nt">contributor_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">example-contributor-dev</span><span class="w">  </span><span class="c1"># a sidecar's contributorId must equal it</span>
-<span class="w">    </span><span class="nt">synapse_owners</span><span class="p">:</span><span class="w">                  </span><span class="c1"># the principals in owner.txt, plus the service account</span>
+<span class="w">    </span><span class="nt">synapse_owners</span><span class="p">:</span><span class="w">                  </span><span class="c1"># the principals in owner.txt, plus the data manager</span>
 <span class="w">      </span><span class="nt">team_ids</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">1000006</span><span class="p p-Indicator">]</span><span class="w">            </span><span class="c1"># Synapse team IDs</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="c1"># An example of config/synapse/{env}.yaml with every key: one provider's project, with example</span>
 <span class="c1"># names and fake IDs (100000N is a Synapse team, 200000N a user). Each comment says what its key</span>
 <span class="c1"># does; the SynapseTemplate table of docs/reference/schemas.md describes each key in full</span>
+<span class="nt">control_project_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">syn1000007</span><span class="w">         </span><span class="c1"># optional: where each bucket's config task is</span>
 <span class="nt">projects</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RAPID dev provider example</span><span class="w"> </span><span class="c1"># the Synapse project's name, unique across Synapse</span>
-<span class="w">    </span><span class="nt">bucket</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$ref.BucketName.rapid-dev-provider-example</span><span class="w">  </span><span class="c1"># the BucketName output of the bucket's stack</span>
+<span class="w">    </span><span class="nt">bucket</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$ref.BucketName.rapid-dev-provider-example</span><span class="w">  </span><span class="c1"># the BUCKETS entry with this bucket_name</span>
+<span class="w">    </span><span class="nt">sidecar_schema_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">example.org-Sidecar-1.0.0</span><span class="w">  </span><span class="c1"># the Synapse JSON schema every sidecar must pass</span>
+<span class="w">    </span><span class="nt">assignee</span><span class="p">:</span><span class="w"> </span><span class="s">"2000001"</span><span class="w">              </span><span class="c1"># optional: the user or team that submits batches</span>
+<span class="w">    </span><span class="nt">attestation_text_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">intake-attestation-v1</span><span class="w">  </span><span class="c1"># optional: the attestation text contributors accept</span>
+<span class="w">    </span><span class="nt">next_task_template</span><span class="p">:</span><span class="w">              </span><span class="c1"># optional: the task Synapse runs after each batch whose run SUCCEEDED</span>
+<span class="w">      </span><span class="nt">data_type</span><span class="p">:</span><span class="w"> </span><span class="s">"qc:${sourceId}:${batchId}"</span><span class="w">  </span><span class="c1"># its dataType, filled in per batch</span>
+<span class="w">      </span><span class="nt">executor_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cirro-qc-stub</span><span class="w">     </span><span class="c1"># the executor that runs it</span>
+<span class="w">      </span><span class="nt">assignee</span><span class="p">:</span><span class="w"> </span><span class="s">"1000002"</span><span class="w">            </span><span class="c1"># optional: the user or team it is assigned to</span>
 <span class="w">    </span><span class="nt">sts_folder</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sts</span><span class="w">                  </span><span class="c1"># optional: the name of the folder that issues upload credentials</span>
 <span class="w">    </span><span class="nt">project_acl</span><span class="p">:</span><span class="w">                     </span><span class="c1"># optional: the project's exact sharing settings</span>
 <span class="w">      </span><span class="nt">view</span><span class="p">:</span><span class="w">                          </span><span class="c1"># a permission level: view, download, edit, edit_delete or admin</span>
@@ -1780,10 +1841,10 @@
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <p>The keys of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/{env}.yaml</code></a> (<a href="#awsconfig">AwsConfig</a>) and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a> (<a href="#synapsetemplate">SynapseTemplate</a>), and the objects they use.</p>
 <h3 id="awsconfig">AwsConfig<a class="headerlink" href="#awsconfig" title="Permanent link">&para;</a></h3>
-<p><strong>AWS config.</strong> The CDK app's config: <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws/base.yaml"><code>config/aws/base.yaml</code></a> deep-merged with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/{env}.yaml</code></a>.</p>
+<p><strong>AWS config.</strong> The Pulumi program's config (<code>infra/</code>): <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws/base.yaml"><code>config/aws/base.yaml</code></a> deep-merged with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/{env}.yaml</code></a>.</p>
 <ul>
 <li>The env file wins, nested mappings merge key by key, and lists are replaced.</li>
-<li>Synth validates the merged config.</li>
+<li>The program validates the merged config.</li>
 <li>Each default is the value in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws/base.yaml"><code>base.yaml</code></a>.</li>
 </ul>
 <table>
@@ -1800,7 +1861,7 @@
 <td><a id="awsconfig.project_name"></a><code>PROJECT_NAME</code> (required)</td>
 <td>string<br>matches <code>^[A-Za-z][A-Za-z0-9-]*$</code></td>
 <td><code>"rapid"</code></td>
-<td><strong>Project name.</strong> The first part of every stack's name: <a href="glossary.html#pipeline-stack"><code>{PROJECT_NAME}-{env}-pipeline</code></a> and <a href="glossary.html#bucket-stack"><code>{PROJECT_NAME}-{env}-bucket-{bucket_name}</code></a>.</td>
+<td><strong>Project name.</strong> Part of every resource name, <code>{PROJECT_NAME}-{env}</code>, except a provider bucket's, which is its <a href="#bucket.bucket_name"><code>bucket_name</code></a>.</td>
 </tr>
 <tr>
 <td><a id="awsconfig.aws_account"></a><code>AWS_ACCOUNT</code></td>
@@ -1812,7 +1873,7 @@
 <td><a id="awsconfig.tags"></a><code>TAGS</code></td>
 <td>map of string<br>each value at most 256 characters</td>
 <td><code>{"CostCenter": "RAPID - ARPA-H - BP01 / 126500"}</code></td>
-<td><strong>Tags.</strong> Tags added to every resource of every stack.</td>
+<td><strong>Tags.</strong> Tags added to every resource.</td>
 </tr>
 <tr>
 <td><a id="awsconfig.data_store_tags"></a><code>DATA_STORE_TAGS</code></td>
@@ -1824,19 +1885,61 @@
 <td><a id="awsconfig.synapse"></a><code>SYNAPSE</code> (required)</td>
 <td>object</td>
 <td></td>
-<td><strong>Synapse.</strong> Synapse's own AWS resources.</td>
+<td><strong>Synapse.</strong> The Synapse stack the executors work with: its endpoint, its AWS accounts and the executors' OAuth clients.</td>
 </tr>
 <tr>
-<td><a id="awsconfig.synapse.aws_account_id"></a><code>SYNAPSE.aws_account_id</code> (required)</td>
-<td>string<br>matches <code>^[0-9]{12}$</code></td>
-<td><code>"325565585839"</code></td>
-<td><strong>Synapse's AWS account.</strong> Synapse's AWS account ID, which reads and writes the buckets for Synapse uploads and downloads: <a href="https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html">https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html</a></td>
+<td><a id="awsconfig.synapse.endpoint"></a><code>SYNAPSE.endpoint</code> (required)</td>
+<td>string</td>
+<td><code>"https://repo-prod.prod.sagebase.org"</code></td>
+<td><strong>Endpoint.</strong> The Synapse stack's base URL, whose run tokens the executors accept: its REST API is at <code>/repo/v1</code>. Example: <code>"https://repo-prod.dev.sagebase.org"</code>.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.api_url"></a><code>SYNAPSE.api_url</code></td>
+<td>string<br>matches <code>^https?://[^?#]+[^/?#]$</code></td>
+<td></td>
+<td><strong>API URL.</strong> Where the executors call Synapse, when they reach it at another address than <code>endpoint</code>: a local stack's functions reach its backend on their Docker network. Example: <code>"http://backend:8080/services-repository-develop-SNAPSHOT"</code>.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.web_url"></a><code>SYNAPSE.web_url</code></td>
+<td>string<br>matches <code>^https?://[^?#]+[^/?#]$</code></td>
+<td><code>"https://www.synapse.org"</code></td>
+<td><strong>Web URL.</strong> The Synapse stack's web client, where a run's message and the <a href="../how-it-works/observability.html#the-dashboard">run explorer</a> link each Synapse entity, as <code>&lt;web_url&gt;/Synapse:&lt;id&gt;</code>. Example: <code>"http://localhost:8888"</code>.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.aws_account_ids"></a><code>SYNAPSE.aws_account_ids</code> (required)</td>
+<td>array of string<br>at least 1 items<br>no duplicates<br>each matches <code>^[0-9]{12}$</code></td>
+<td><code>["325565585839"]</code></td>
+<td><strong>Synapse's AWS accounts.</strong> The AWS account IDs of the Synapse stacks that read and write the provider buckets for Synapse uploads and downloads: <a href="https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html">https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html</a></td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.executors"></a><code>SYNAPSE.executors</code></td>
+<td>object</td>
+<td><code>{}</code></td>
+<td><strong>Executors.</strong> The OAuth client of each executor this environment runs, by its <code>executorId</code> in Synapse.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.executors.rapid-intake"></a><code>SYNAPSE.executors.rapid-intake</code></td>
+<td><a href="#executor">Executor</a></td>
+<td></td>
+<td><strong>rapid-intake.</strong> The intake executor, which registers each batch submitted to an Upload Task.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.executors.rapid-infra-apply"></a><code>SYNAPSE.executors.rapid-infra-apply</code></td>
+<td><a href="#executor">Executor</a></td>
+<td></td>
+<td><strong>rapid-infra-apply.</strong> The apply executor, which sets up a provider's project.</td>
+</tr>
+<tr>
+<td><a id="awsconfig.synapse.executors.cirro-qc-stub"></a><code>SYNAPSE.executors.cirro-qc-stub</code></td>
+<td><a href="#executor">Executor</a></td>
+<td></td>
+<td><strong>cirro-qc-stub.</strong> A stand-in for a Cirro QC pipeline, run on each batch whose intake run succeeded when the Upload Task's <a href="#project.next_task_template"><code>next_task_template</code></a> names it.</td>
 </tr>
 <tr>
 <td><a id="awsconfig.sync"></a><code>SYNC</code> (required)</td>
 <td><a href="#sync">Sync</a></td>
 <td></td>
-<td><strong>Sync.</strong> How the pipeline syncs a folder.</td>
+<td><strong>Sync.</strong> How an intake run registers a batch's files.</td>
 </tr>
 <tr>
 <td><a id="awsconfig.alarm_email"></a><code>ALARM_EMAIL</code></td>
@@ -1866,12 +1969,41 @@
 <td><a id="awsconfig.buckets"></a><code>BUCKETS</code></td>
 <td>array of <a href="#bucket">Bucket</a></td>
 <td><code>[]</code></td>
-<td><strong>Buckets.</strong> The Synapse-connected provider buckets, one stack each. With no buckets, no pipeline stack is deployed.</td>
+<td><strong>Buckets.</strong> The Synapse-connected provider buckets.</td>
+</tr>
+</tbody>
+</table>
+<details class="note" open="open">
+<summary>Details</summary>
+<dl>
+<dt><a href="#awsconfig.synapse.endpoint"><code>SYNAPSE.endpoint</code></a></dt>
+<dd>A local stack's, such as Synapse-Repository-Services' <code>./local/synapse</code> runs, may be <code>http://localhost</code> with a port and a path. Matches <code>^(https://[^/?#]+|http://localhost(:[0-9]+)?(/[^?#]*[^/?#])?)$</code>.</dd>
+<dt><a href="#awsconfig.synapse.api_url"><code>SYNAPSE.api_url</code></a></dt>
+<dd>The executors still accept only the run tokens of the Synapse stack at <code>endpoint</code>. Plain <code>http://</code> only with an <code>http://localhost</code> <code>endpoint</code>. None: <code>endpoint</code>.</dd>
+<dt><a href="#awsconfig.synapse.executors"><code>SYNAPSE.executors</code></a></dt>
+<dd>Invoke accepts a run only for <code>rapid-intake</code> or <code>rapid-infra-apply</code> when listed, and <code>cirro-qc-stub</code> is deployed only when listed. None: no executor.</dd>
+</dl>
+</details>
+<h3 id="executor">Executor<a class="headerlink" href="#executor" title="Permanent link">&para;</a></h3>
+<p><strong>Executor.</strong> An executor's OAuth client, verified by ACT and registered with Synapse. Its client secret is the Secrets Manager secret <code>{PROJECT_NAME}-{env}/executor/&lt;executorId&gt;</code>, created by hand and never in config.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a id="executor.client_id"></a><code>client_id</code> (required)</td>
+<td>string<br>matches <code>^[0-9]+$</code></td>
+<td><strong>Client ID.</strong> The executor's OAuth client ID in Synapse. Example: <code>"100001"</code>.</td>
 </tr>
 </tbody>
 </table>
 <h3 id="sync">Sync<a class="headerlink" href="#sync" title="Permanent link">&para;</a></h3>
-<p><strong>Sync.</strong> <a href="#awsconfig.sync"><code>SYNC</code></a>: how the pipeline syncs a folder once its <a href="glossary.html#sidecar">sidecar</a> lands.</p>
+<p><strong>Sync.</strong> <a href="#awsconfig.sync"><code>SYNC</code></a>: how an intake run registers a batch's files.</p>
 <table>
 <thead>
 <tr>
@@ -1884,15 +2016,15 @@
 <tbody>
 <tr>
 <td><a id="sync.files_per_batch"></a><code>files_per_batch</code> (required)</td>
-<td>integer<br>at least 1</td>
+<td>integer<br>1 to 100</td>
 <td><code>25</code></td>
-<td><strong>Files per Map batch.</strong> Files each <a href="../how-it-works/run.html#syncfiles">sync Lambda</a> invocation indexes, a batch of the <a href="glossary.html#distributed-map">Distributed Map</a>; 1: one file per invocation. Tune <code>files_per_batch</code> and <a href="#sync.max_concurrency"><code>max_concurrency</code></a> together by measuring a large batch.</td>
+<td><strong>Files per Map batch.</strong> Files each <a href="../how-it-works/run.html#syncfiles">sync Lambda</a> invocation indexes, a batch of the <a href="glossary.html#distributed-map">Distributed Map</a>; 1: one file per invocation.</td>
 </tr>
 <tr>
 <td><a id="sync.max_concurrency"></a><code>max_concurrency</code> (required)</td>
 <td>integer<br>at least 1</td>
 <td><code>20</code></td>
-<td><strong>Concurrent sync Lambdas.</strong> Sync Lambdas running at once for one sidecar: the Distributed Map's <a href="https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html#map-state-distributed-additional-fields"><code>MaxConcurrency</code></a>. The Synapse API's rate is the limit.</td>
+<td><strong>Concurrent sync Lambdas.</strong> Sync Lambdas running at once for one <a href="glossary.html#sidecar">sidecar</a>: the Distributed Map's <a href="https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html#map-state-distributed-additional-fields"><code>MaxConcurrency</code></a>. The Synapse API's rate is the limit.</td>
 </tr>
 <tr>
 <td><a id="sync.tolerated_failure_percentage"></a><code>tolerated_failure_percentage</code> (required)</td>
@@ -1920,9 +2052,9 @@
 </tr>
 <tr>
 <td><a id="sync.run_timeout_hours"></a><code>run_timeout_hours</code> (required)</td>
-<td>integer<br>1 to 8760</td>
+<td>integer<br>1 to 71</td>
 <td><code>24</code></td>
-<td><strong>Run timeout.</strong> Hours a run may take before the <a href="../how-it-works/run.html">state machine</a> times it out: up to a year.</td>
+<td><strong>Run timeout.</strong> Hours a run may take before the <a href="../how-it-works/run.html">state machine</a> times it out: at most 71, within the 72 hours that the run's access token lasts, since nothing refreshes it.</td>
 </tr>
 <tr>
 <td><a id="sync.runs_retention_days"></a><code>runs_retention_days</code> (required)</td>
@@ -1930,31 +2062,19 @@
 <td><code>365</code></td>
 <td><strong>Run files retention.</strong> Days each run's files (<a href="glossary.html#results-bucket"><code>runs/&lt;runId&gt;/</code></a>: its <a href="glossary.html#receipt">receipt</a>, items, Map results and outcome) are kept in the results bucket. The run's report, in Synapse, is kept for good.</td>
 </tr>
-<tr>
-<td><a id="sync.submitter_wait_seconds"></a><code>submitter_wait_seconds</code> (required)</td>
-<td>integer<br>0 to 840</td>
-<td><code>300</code></td>
-<td><strong>Submitter wait.</strong> Seconds a run waits for <a href="../how-it-works/run.html#waitforsubmitter">CloudTrail</a>'s record of who uploaded its sidecar (<a href="glossary.html#submittedby"><code>submittedBy</code></a>) before it goes on without it, and the sidecar's report row is <a href="#filestatus.metadata_missing"><code>METADATA_MISSING</code></a>.</td>
-</tr>
-<tr>
-<td><a id="sync.trail_retention_days"></a><code>trail_retention_days</code> (required)</td>
-<td>integer<br>at least 1</td>
-<td><code>365</code></td>
-<td><strong>Trail retention.</strong> Days the CloudTrail logs of sidecar writes are kept.</td>
-</tr>
 </tbody>
 </table>
 <details class="note" open="open">
 <summary>Details</summary>
 <dl>
+<dt><a href="#sync.files_per_batch"><code>files_per_batch</code></a></dt>
+<dd>At most 100, so that a batch's items fit the Map's input to one invocation. Tune <code>files_per_batch</code> and <a href="#sync.max_concurrency"><code>max_concurrency</code></a> together by measuring a large batch.</dd>
 <dt><a href="#sync.tolerated_failure_percentage"><code>tolerated_failure_percentage</code></a></dt>
 <dd>Any failed file still makes the run <a href="#outcome.failed"><code>FAILED</code></a>. 0: the first failed batch stops the Map.</dd>
-<dt><a href="#sync.submitter_wait_seconds"><code>submitter_wait_seconds</code></a></dt>
-<dd>CloudTrail usually delivers within 5 minutes. At most 840: the waiting Lambda's timeout is a minute more, within Lambda's 15 minutes.</dd>
 </dl>
 </details>
 <h3 id="telemetry">Telemetry<a class="headerlink" href="#telemetry" title="Permanent link">&para;</a></h3>
-<p><strong>Telemetry.</strong> <a href="#awsconfig.telemetry"><code>TELEMETRY</code></a>: <a href="../how-it-works/observability.html#one-trace-per-run">OpenTelemetry traces</a> of every pipeline Lambda, exported to CloudWatch. Enabled, the pipeline stack also turns on <a href="../how-it-works/observability.html#a-setting-of-the-whole-account">X-Ray Transaction Search</a>, a setting of the whole account and region.</p>
+<p><strong>Telemetry.</strong> <a href="#awsconfig.telemetry"><code>TELEMETRY</code></a>: <a href="../how-it-works/observability.html#one-trace-per-run">OpenTelemetry traces</a> of every pipeline Lambda, exported to CloudWatch through <a href="../how-it-works/observability.html#a-setting-of-the-whole-account">X-Ray Transaction Search</a>, a setting of the whole account and region that <code>infra/bootstrap.sh</code> checks is on.</p>
 <table>
 <thead>
 <tr>
@@ -1987,7 +2107,7 @@
 </dl>
 </details>
 <h3 id="bucket">Bucket<a class="headerlink" href="#bucket" title="Permanent link">&para;</a></h3>
-<p><strong>Bucket.</strong> A <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry: a provider's S3 bucket, deployed by its own stack, <a href="glossary.html#bucket-stack"><code>{PROJECT_NAME}-{env}-bucket-{bucket_name}</code></a>. The bucket's Synapse project is in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a>.</p>
+<p><strong>Bucket.</strong> A <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry: a provider's S3 bucket, created by the Pulumi program (<code>infra/</code>). The bucket's Synapse project is in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a>.</p>
 <table>
 <thead>
 <tr>
@@ -2000,12 +2120,12 @@
 <tr>
 <td><a id="bucket.bucket_name"></a><code>bucket_name</code> (required)</td>
 <td>string<br>matches <code>^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$</code></td>
-<td><strong>Bucket name.</strong> The S3 bucket's name, unique across S3. The name follows S3's naming rules without dots, since it also names the bucket's stack. <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a> refers to the bucket by this name. Example: <code>"rapid-dev-provider-example"</code>.</td>
+<td><strong>Bucket name.</strong> The S3 bucket's name, unique across S3, following S3's naming rules without dots. <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a> refers to the bucket by this name. Example: <code>"rapid-dev-provider-example"</code>.</td>
 </tr>
 <tr>
-<td><a id="bucket.service_account_id"></a><code>service_account_id</code> (required)</td>
+<td><a id="bucket.data_manager_id"></a><code>data_manager_id</code> (required)</td>
 <td>string<br>matches <code>^[0-9]+$</code></td>
-<td><strong>Service account.</strong> The Synapse user ID the pipeline logs in as for this bucket. Example: <code>"2000003"</code>.</td>
+<td><strong>Data manager.</strong> The Synapse user ID of the bucket's data manager, written to <a href="glossary.html#owner-txt"><code>owner.txt</code></a>. Example: <code>"2000003"</code>.</td>
 </tr>
 <tr>
 <td><a id="bucket.source_id"></a><code>source_id</code> (required)</td>
@@ -2020,29 +2140,28 @@
 <tr>
 <td><a id="bucket.synapse_owners"></a><code>synapse_owners</code></td>
 <td><a href="#principals">Principals</a></td>
-<td><strong>owner.txt.</strong> The principals in the bucket's <a href="glossary.html#owner-txt"><code>owner.txt</code></a>, who may create a Synapse storage location on the bucket.</td>
+<td><strong>owner.txt.</strong> The principals in the bucket's <a href="glossary.html#owner-txt"><code>owner.txt</code></a>, who may create a Synapse <a href="glossary.html#storage-location">storage location</a> on the bucket.</td>
 </tr>
 </tbody>
 </table>
 <details class="note" open="open">
 <summary>Details</summary>
 <dl>
-<dt><a href="#bucket.service_account_id"><code>service_account_id</code></a></dt>
-<dd>The account's <a href="glossary.html#personal-access-token">personal access token</a> is the GitHub secret <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>SYNAPSE_AUTH_TOKEN_&lt;id&gt;</code></a>, and one account can serve many buckets. The account must be <a href="glossary.html#certified-user">certified</a>, is added to <a href="glossary.html#owner-txt"><code>owner.txt</code></a>, and sets up the bucket's project, since only a <a href="glossary.html#storage-location">storage location</a>'s creator can index files into it.</dd>
+<dt><a href="#bucket.data_manager_id"><code>data_manager_id</code></a></dt>
+<dd>The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user. The data manager then saves the project's Upload Task as its <a href="#runcontext.runasprincipalid"><code>runAsPrincipalId</code></a>, with their own credentials (<code>tools/data_manager.py</code>). The intake executor acts as this user too, and accepts a run only when its Upload Task's <a href="#runcontext.runasprincipalid"><code>runAsPrincipalId</code></a> is this user.</dd>
 <dt><a href="#bucket.source_id"><code>source_id</code></a></dt>
-<dd>Synth checks the ID matches the pinned RDDC sidecar schema's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a> pattern. The source ID labels every file, and names each batch's report. A batch's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a> is unique within its source.</dd>
+<dd>The Pulumi program checks the ID matches the pinned RDDC sidecar schema's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a> pattern. The source ID labels every file, and names each batch's report. A batch's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a> is unique within its source.</dd>
 <dt><a href="#bucket.contributor_id"><code>contributor_id</code></a></dt>
-<dd>Synth checks the ID matches the pinned RDDC sidecar schema's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorId</code></a> pattern. The contributor ID labels every file.</dd>
+<dd>The Pulumi program checks the ID matches the pinned RDDC sidecar schema's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorId</code></a> pattern. The contributor ID labels every file.</dd>
 <dt><a href="#bucket.synapse_owners"><code>synapse_owners</code></a></dt>
-<dd>The <a href="glossary.html#service-account">service account</a> is always added. Synapse matches a user, or any team the user is in.</dd>
+<dd>The data manager is always added. Synapse matches a user, or any team the user is in.</dd>
 </dl>
 </details>
 <h3 id="principals">Principals<a class="headerlink" href="#principals" title="Permanent link">&para;</a></h3>
 <p><strong>Principals.</strong> Synapse principals, by kind: teams and users.</p>
 <ul>
 <li>Team IDs and user IDs share one ID space, so each ID's kind is stated.</li>
-<li><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>tools/setup_synapse_projects.py</code></a> checks each ID against Synapse before it changes anything.</li>
-<li>Synth rejects an ID that a project lists as a team in one place and as a user in another.</li>
+<li>The Pulumi program rejects an ID that a project lists as a team in one place and as a user in another, and Synapse's public groups (273948 all signed-in users, 273949 the public): RAPID data is never shared with them.</li>
 <li>Either list may be left out.</li>
 </ul>
 <table>
@@ -2059,13 +2178,13 @@
 <td><a id="principals.team_ids"></a><code>team_ids</code></td>
 <td>array of integer<br>no duplicates<br>each at least 1</td>
 <td><code>[]</code></td>
-<td><strong>Team IDs.</strong> Synapse team IDs: every member of a team gets what the team is given. The setup script checks each is a team with <a href="https://rest-docs.synapse.org/rest/POST/teamList.html"><code>POST /teamList</code></a>. Example: <code>[1000001]</code>.</td>
+<td><strong>Team IDs.</strong> Synapse team IDs: every member of a team gets what the team is given. Example: <code>[1000001]</code>.</td>
 </tr>
 <tr>
 <td><a id="principals.user_ids"></a><code>user_ids</code></td>
 <td>array of integer<br>no duplicates<br>each at least 1</td>
 <td><code>[]</code></td>
-<td><strong>User IDs.</strong> Synapse user IDs. The setup script checks each is a user with <a href="https://rest-docs.synapse.org/rest/GET/userGroupHeaders/batch.html"><code>GET /userGroupHeaders/batch</code></a>. Example: <code>[2000001]</code>.</td>
+<td><strong>User IDs.</strong> Synapse user IDs. Example: <code>[2000001]</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2076,7 +2195,7 @@
 <h3 id="synapsetemplate">SynapseTemplate<a class="headerlink" href="#synapsetemplate" title="Permanent link">&para;</a></h3>
 <p><strong>Synapse template.</strong> <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/{env}.yaml</code></a>: the Synapse resources of an environment, as <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/{env}.yaml</code></a> declares its AWS resources.</p>
 <ul>
-<li><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>tools/setup_synapse_projects.py</code></a> sets up the template's projects after every deploy, from the deploy's CDK outputs.</li>
+<li>The apply executor sets up each project, acting as its bucket's data manager.</li>
 <li>An empty file has no projects.</li>
 </ul>
 <table>
@@ -2090,18 +2209,31 @@
 </thead>
 <tbody>
 <tr>
+<td><a id="synapsetemplate.control_project_id"></a><code>control_project_id</code></td>
+<td>string<br>matches <code>^syn[0-9]+$</code></td>
+<td></td>
+<td><strong>Control project.</strong> The Synapse ID of the project that holds each bucket's config task, an External Execution task of <code>rapid-infra-apply</code> whose <code>dataType</code> is <code>config:&lt;bucket_name&gt;</code>: a run of it applies the bucket's project. Example: <code>"syn1000007"</code>.</td>
+</tr>
+<tr>
 <td><a id="synapsetemplate.projects"></a><code>projects</code> (required)</td>
 <td>array of <a href="#project">Project</a></td>
 <td><code>[]</code></td>
-<td><strong>Projects.</strong> One project per <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry of the AWS config: synth fails for a bucket with none.</td>
+<td><strong>Projects.</strong> One project per <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry of the AWS config: the Pulumi program fails for a bucket with none.</td>
 </tr>
 </tbody>
 </table>
+<details class="note" open="open">
+<summary>Details</summary>
+<dl>
+<dt><a href="#synapsetemplate.control_project_id"><code>control_project_id</code></a></dt>
+<dd>A project's own task cannot exist before the project. <code>tools/data_manager.py</code> saves the task and starts its run, as the bucket's data manager.</dd>
+</dl>
+</details>
 <h3 id="project">Project<a class="headerlink" href="#project" title="Permanent link">&para;</a></h3>
 <p><strong>Project.</strong> A provider's Synapse project, whose only upload destination is its bucket.</p>
 <ul>
-<li><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py"><code>tools/setup_synapse_projects.py</code></a> sets the project up after every deploy, logged in as the bucket's <a href="glossary.html#service-account">service account</a>.</li>
-<li>A project made by hand stores uploads in Synapse's default storage until the setup runs.</li>
+<li>The apply executor (<code>rapid-infra-apply</code>) sets the project up with synapseformation, acting as the bucket's data manager with the token of one run.</li>
+<li>A project made by hand stores uploads in Synapse's default storage until an apply runs, and the executor refuses a project its data manager did not create.</li>
 </ul>
 <table>
 <thead>
@@ -2123,7 +2255,7 @@
 <td><a id="project.bucket"></a><code>bucket</code> (required)</td>
 <td>string</td>
 <td></td>
-<td><strong>Bucket.</strong> The project's bucket, <code>$ref.BucketName.&lt;bucket_name&gt;</code>: the <code>BucketName</code> output of the stack of the environment's <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry with that <a href="#bucket.bucket_name"><code>bucket_name</code></a>. Example: <code>"$ref.BucketName.rapid-dev-provider-example"</code>.</td>
+<td><strong>Bucket.</strong> The project's bucket, <code>$ref.BucketName.&lt;bucket_name&gt;</code>: the environment's <a href="#awsconfig.buckets"><code>BUCKETS</code></a> entry with that <a href="#bucket.bucket_name"><code>bucket_name</code></a>. A bucket has one project. Example: <code>"$ref.BucketName.rapid-dev-provider-example"</code>.</td>
 </tr>
 <tr>
 <td><a id="project.sts_folder"></a><code>sts_folder</code></td>
@@ -2132,16 +2264,64 @@
 <td><strong>STS folder.</strong> The name of the folder that issues <a href="glossary.html#upload-credentials">upload credentials</a>.</td>
 </tr>
 <tr>
+<td><a id="project.submissions_folder"></a><code>submissions_folder</code></td>
+<td>string<br>matches <code>^(?! *$)[A-Za-z0-9 _.+'()-]{1,256}$</code></td>
+<td><code>"submissions"</code></td>
+<td><strong>Submissions folder.</strong> The name of the folder, at the project's root, that a batch's <a href="glossary.html#sidecar">sidecar</a> is uploaded to through Synapse: the Upload Task's <code>submissionsFolderId</code>.</td>
+</tr>
+<tr>
+<td><a id="project.sidecar_schema_id"></a><code>sidecar_schema_id</code> (required)</td>
+<td>string</td>
+<td></td>
+<td><strong>Sidecar schema.</strong> The <code>$id</code> of the JSON schema registered in Synapse that every submitted sidecar must validate against: the Upload Task's <code>sidecarSchemaId</code>. Synapse refuses a submission whose sidecar does not. Example: <code>"example.org-Sidecar-1.0.0"</code>.</td>
+</tr>
+<tr>
+<td><a id="project.assignee"></a><code>assignee</code></td>
+<td>string<br>matches <code>^[0-9]+$</code></td>
+<td></td>
+<td><strong>Assignee.</strong> The Synapse user or team ID that submits batches: the Upload Task's assignee. Example: <code>"2000001"</code>.</td>
+</tr>
+<tr>
+<td><a id="project.attestation_text_version"></a><code>attestation_text_version</code></td>
+<td>string<br>matches <code>^\S+$</code></td>
+<td></td>
+<td><strong>Attestation text version.</strong> The version of the attestation text that the project's contributors accept with each submission, as <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>'s <code>--attest</code>. Example: <code>"intake-attestation-v1"</code>.</td>
+</tr>
+<tr>
+<td><a id="project.next_task_template"></a><code>next_task_template</code></td>
+<td>object</td>
+<td></td>
+<td><strong>Next task.</strong> The task Synapse creates and runs, as the data manager, each time an intake run completes <a href="#outcome.succeeded"><code>SUCCEEDED</code></a>: the Upload Task's <code>nextTaskTemplate</code>.</td>
+</tr>
+<tr>
+<td><a id="project.next_task_template.data_type"></a><code>next_task_template.data_type</code> (required)</td>
+<td>string</td>
+<td></td>
+<td><strong>Data type.</strong> The next task's <code>dataType</code>, unique in the project: Synapse replaces <code>${sourceId}</code> with the bucket's source and <code>${batchId}</code> with the run's batch. Example: <code>"qc:${sourceId}:${batchId}"</code>.</td>
+</tr>
+<tr>
+<td><a id="project.next_task_template.executor_id"></a><code>next_task_template.executor_id</code> (required)</td>
+<td>string</td>
+<td></td>
+<td><strong>Executor.</strong> The <code>executorId</code> of the executor that runs the next task. Example: <code>"cirro-qc-stub"</code>.</td>
+</tr>
+<tr>
+<td><a id="project.next_task_template.assignee"></a><code>next_task_template.assignee</code></td>
+<td>string<br>matches <code>^[0-9]+$</code></td>
+<td></td>
+<td><strong>Assignee.</strong> The Synapse user or team ID the next task is assigned to. None: unassigned.</td>
+</tr>
+<tr>
 <td><a id="project.project_acl"></a><code>project_acl</code></td>
 <td><a href="#acl">Acl</a></td>
 <td></td>
-<td><strong>Project sharing settings.</strong> The project's <a href="glossary.html#sharing-settings">sharing settings</a>, which the setup script makes Synapse match exactly. <a href="#acl.view"><code>view</code></a> lets a principal see the files' metadata. None: only the service account has access.</td>
+<td><strong>Project sharing settings.</strong> The project's sharing settings, which the apply executor makes Synapse match exactly (an exclusive ACL). <a href="#acl.view"><code>view</code></a> lets a principal see the files' metadata. None: only the data manager has access.</td>
 </tr>
 <tr>
 <td><a id="project.sts_acl"></a><code>sts_acl</code></td>
 <td><a href="#acl">Acl</a></td>
 <td></td>
-<td><strong>STS folder sharing settings.</strong> The <a href="glossary.html#sts-folder"><code>sts</code></a> folder's own sharing settings, which the setup script makes Synapse match exactly before it sets the folder's STS location.</td>
+<td><strong>STS folder sharing settings.</strong> The <a href="glossary.html#sts-folder"><code>sts</code></a> folder's own sharing settings, which the apply executor makes Synapse match exactly before it sets the folder's STS location.</td>
 </tr>
 <tr>
 <td><a id="project.report_acl"></a><code>report_acl</code></td>
@@ -2161,22 +2341,30 @@
 <summary>Details</summary>
 <dl>
 <dt><a href="#project.bucket"><code>bucket</code></a></dt>
-<dd>The setup script resolves the reference from the deploy's CDK outputs. A bucket has one project. Matches <code>^\$ref\.BucketName\.[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$</code>.</dd>
+<dd>Matches <code>^\$ref\.BucketName\.[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$</code>.</dd>
 <dt><a href="#project.sts_folder"><code>sts_folder</code></a></dt>
-<dd>The folder is empty, at the project's root, with an STS <a href="glossary.html#storage-location">storage location</a> on the whole bucket. The principals that <a href="#project.sts_acl"><code>sts_acl</code></a> gives <a href="#acl.edit_delete"><code>edit_delete</code></a> get read-write STS (temporary AWS) credentials from the folder. Files are indexed at the project's root, mirroring S3.</dd>
+<dd>The folder is empty, at the project's root, with an STS <a href="glossary.html#storage-location">storage location</a> on the whole bucket. The principals that <a href="#project.sts_acl"><code>sts_acl</code></a> gives <a href="#acl.edit_delete"><code>edit_delete</code></a> get read-write STS (temporary AWS) credentials from the folder. Files are registered in the project's <code>data</code> folder, mirroring S3.</dd>
+<dt><a href="#project.submissions_folder"><code>submissions_folder</code></a></dt>
+<dd>The intake executor reads the sidecar from there with the run's token, never from the bucket, and refuses a sidecar in any other folder. With an <a href="#project.assignee"><code>assignee</code></a> other than the data manager, the folder has its own <a href="glossary.html#sharing-settings">sharing settings</a>: the project's <a href="#project.project_acl"><code>project_acl</code></a>, and READ, CREATE and UPDATE added to whatever the assignee has there, which Synapse checks when it stores a sidecar as its submitter. The data manager keeps its administrator access, which the run's token reads the sidecar with. Otherwise the folder has the project's sharing settings.</dd>
+<dt><a href="#project.assignee"><code>assignee</code></a></dt>
+<dd>Synapse accepts a submission only from the assignee, or from a member of the assignee team, and stores its sidecar in the <a href="#project.submissions_folder"><code>submissions_folder</code></a> as the submitter. An assignee other than the data manager gets that access in the <a href="#project.submissions_folder"><code>submissions_folder</code></a> and <a href="#acl.download"><code>download</code></a> in the <a href="glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder, to read its runs' reports, and nothing elsewhere in the project. Synapse shows a task's runs only to a principal that can read the project, which <a href="#project.project_acl"><code>project_acl</code></a> <a href="#acl.view"><code>view</code></a> gives. None: no one can submit.</dd>
+<dt><a href="#project.attestation_text_version"><code>attestation_text_version</code></a></dt>
+<dd>Synapse refuses a submission without an accepted version, and records it on the submission's run.</dd>
+<dt><a href="#project.next_task_template"><code>next_task_template</code></a></dt>
+<dd>A run with findings, or one that failed, starts none, so the chain stops until the batch is submitted again and its run succeeds. None: no next task.</dd>
 <dt><a href="#project.sts_acl"><code>sts_acl</code></a></dt>
-<dd>Only the principals in <code>sts_acl</code> get upload (read-write STS) credentials, which Synapse issues only with <a href="#acl.edit_delete"><code>edit_delete</code></a>. None: only the service account can upload.</dd>
+<dd>Only the principals in <code>sts_acl</code> get upload (read-write STS) credentials, which Synapse issues only with <a href="#acl.edit_delete"><code>edit_delete</code></a>. None: only the data manager can upload.</dd>
 <dt><a href="#project.report_acl"><code>report_acl</code></a></dt>
-<dd>The setup script gives the folder its own sharing settings, which hold the project's <a href="#project.project_acl"><code>project_acl</code></a> and <code>report_acl</code> together: a principal in both gets the higher level. Opening and downloading a report takes <a href="#acl.download"><code>download</code></a>. None: the folder has the project's sharing settings.</dd>
+<dd>The apply executor gives the folder its own sharing settings, which hold the project's <a href="#project.project_acl"><code>project_acl</code></a> and <code>report_acl</code> together, with <a href="#acl.download"><code>download</code></a> for an <a href="#project.assignee"><code>assignee</code></a> other than the data manager: a principal in both gets the higher level. Opening and downloading a report takes <a href="#acl.download"><code>download</code></a>. None, and no such assignee: the folder has the project's sharing settings.</dd>
 </dl>
 </details>
 <h3 id="acl">Acl<a class="headerlink" href="#acl" title="Permanent link">&para;</a></h3>
 <p><strong>Sharing settings.</strong> Synapse <a href="glossary.html#sharing-settings">sharing settings</a>, by permission level: the levels of Synapse's sharing dialog, each with the principals that get it.</p>
 <ul>
-<li>The setup script makes the project's or <a href="glossary.html#sts-folder"><code>sts</code></a> folder's own sharing settings match these exactly, as CloudFormation makes a stack match its template.</li>
+<li>The apply executor makes the project's or <a href="glossary.html#sts-folder"><code>sts</code></a> folder's own sharing settings match these exactly (an exclusive ACL).</li>
 <li>Each principal gets exactly its level's access types.</li>
-<li>Every other principal, such as anyone shared by hand or public access, is removed, except the <a href="glossary.html#service-account">service account</a>, whose access is never changed.</li>
-<li>A principal is under one level only, and the service account under none.</li>
+<li>Every other principal, such as anyone shared by hand or public access, is removed, except the data manager, who keeps the administrator access it created the project with.</li>
+<li>A principal is under one level only, and the data manager under none.</li>
 </ul>
 <table>
 <thead>
@@ -2226,7 +2414,6 @@
 <li>A run sends one Synapse message (<a href="https://rest-docs.synapse.org/rest/POST/message.html"><code>POST /message</code></a>), which Synapse delivers by email, with a notice, the report's link and the run ID, never a path or a finding.</li>
 <li>Each principal gets the message once, and so does each member of a team.</li>
 <li>A message goes to at most 50 recipients, counted before a team is expanded, so the lists hold at most 50 distinct IDs together.</li>
-<li>The setup script checks the <a href="glossary.html#service-account">service account</a> may message each team.</li>
 <li>No message is sent when the lists are empty.</li>
 </ul>
 <table>
@@ -2371,12 +2558,12 @@
 <tr>
 <td><a id="fileannotations.sidecarversion"></a><code>sidecarVersion</code></td>
 <td>string</td>
-<td><strong>Sidecar version.</strong> The sidecar's RDDC version, <code>0.1.0</code>.</td>
+<td><strong>Sidecar version.</strong> The pinned RDDC sidecar schema's version.</td>
 </tr>
 <tr>
 <td><a id="fileannotations.submittedby"></a><code>submittedBy</code></td>
 <td>string</td>
-<td><strong>Submitted by.</strong> The Synapse user who uploaded the sidecar with Synapse STS credentials, from the upload's <a href="../how-it-works/run.html#waitforsubmitter">CloudTrail</a> record (the STS session name), when known.</td>
+<td><strong>Submitted by.</strong> The Synapse user who uploaded the sidecar's version to the project's submissions folder, as Synapse records it (the version's <code>modifiedBy</code>).</td>
 </tr>
 </tbody>
 </table>
@@ -2420,10 +2607,6 @@
 <tr>
 <td><a id="filestatus.unexpected"></a><code>UNEXPECTED</code></td>
 <td><strong>Unexpected.</strong> The file is in S3, not in the sidecar, or is another sidecar. Not registered.</td>
-</tr>
-<tr>
-<td><a id="filestatus.metadata_missing"></a><code>METADATA_MISSING</code></td>
-<td><strong>Metadata missing.</strong> The sidecar's row when no <a href="glossary.html#submittedby"><code>submittedBy</code></a> is known: <a href="#reportrow.missingmetadata"><code>missingMetadata</code></a> is <code>["submittedBy"]</code>, and the row does not stop the batch's files from being registered.</td>
 </tr>
 <tr>
 <td><a id="filestatus.error"></a><code>ERROR</code></td>
@@ -2495,7 +2678,7 @@
 <p><strong>Report row.</strong> One row of a run's report, keyed by <a href="#reportrow.batchid"><code>batchId</code></a> and <a href="#reportrow.relativepath"><code>relativePath</code></a>.</p>
 <ul>
 <li>The report is the batch's <a href="glossary.html#recordset">RecordSet</a>, <a href="glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a> in the project's <a href="glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder, and each of its rows is also in the <a href="glossary.html#receipt">receipt</a>'s <a href="glossary.html#receipt"><code>rows</code></a>.</li>
-<li>The report has one row per file in the <a href="glossary.html#sidecar">sidecar</a>, in S3 or under the batch's Synapse folder, plus the sidecar's own row when the batch is rejected or its uploader is unknown.</li>
+<li>The report has one row per file in the <a href="glossary.html#sidecar">sidecar</a>, in S3 or under the batch's Synapse folder, plus the sidecar's own row when the batch is rejected.</li>
 <li>The report's columns are the fields below, in order, then one column per annotation key a row has (<a href="#fileannotations">FileAnnotations</a>), sorted.</li>
 <li>In the RecordSet's CSV, a list is JSON, a boolean <code>true</code> or <code>false</code>, and a missing value an empty cell.</li>
 </ul>
@@ -2544,11 +2727,6 @@
 <td><strong>Checksum verification.</strong> Always <code>UNVERIFIED</code>: no MD5 is ever verified.</td>
 </tr>
 <tr>
-<td><a id="reportrow.missingmetadata"></a><code>missingMetadata</code> (required)</td>
-<td>array of string</td>
-<td><strong>Missing metadata.</strong> The metadata keys the row lacks: <code>["submittedBy"]</code> on the sidecar's <a href="#filestatus.metadata_missing"><code>METADATA_MISSING</code></a> row, and empty on every other row.</td>
-</tr>
-<tr>
 <td><a id="reportrow.s3versionid"></a><code>s3VersionId</code> (required)</td>
 <td>string or null</td>
 <td><strong>S3 version.</strong> The S3 version ID of the file's latest version.</td>
@@ -2579,7 +2757,7 @@
 <p><strong>Run context.</strong> <a href="../how-it-works/run.html#prepare">Prepare</a>'s output, the only input the run's later states read.</p>
 <ul>
 <li>The run context is also the <a href="glossary.html#receipt"><code>runContext</code></a> of the run's receipt, <a href="glossary.html#receipt"><code>runs/&lt;runId&gt;/receipt.json</code></a> in the <a href="glossary.html#results-bucket">results bucket</a>.</li>
-<li>The project, account and IDs come from config, never from the <a href="glossary.html#sidecar">sidecar</a>.</li>
+<li>The project, bucket and IDs come from the run's Upload Task in Synapse, never from the <a href="glossary.html#sidecar">sidecar</a> or the invocation.</li>
 </ul>
 <table>
 <thead>
@@ -2606,9 +2784,19 @@
 <td><strong>Start time.</strong> When the execution started (ISO 8601), for <a href="../how-it-works/run.html#finalize">Finalize</a>'s run duration.</td>
 </tr>
 <tr>
+<td><a id="runcontext.taskid"></a><code>taskId</code> (required)</td>
+<td>integer</td>
+<td><strong>Task.</strong> The ID of the Upload Task in Synapse whose run this is, and whose properties the run uses.</td>
+</tr>
+<tr>
+<td><a id="runcontext.taskrunid"></a><code>taskRunId</code> (required)</td>
+<td>integer</td>
+<td><strong>Task run.</strong> The ID of the Synapse task run that invoked the executor, which the run reports its progress and outcome to.</td>
+</tr>
+<tr>
 <td><a id="runcontext.bucket"></a><code>bucket</code> (required)</td>
 <td>string</td>
-<td><strong>Bucket.</strong> The sidecar's bucket, a <a href="#awsconfig.buckets"><code>BUCKETS</code></a> <a href="#bucket.bucket_name"><code>bucket_name</code></a>.</td>
+<td><strong>Bucket.</strong> The bucket of the Upload Task's <a href="glossary.html#storage-location">storage location</a>, a <a href="#awsconfig.buckets"><code>BUCKETS</code></a> <a href="#bucket.bucket_name"><code>bucket_name</code></a>.</td>
 </tr>
 <tr>
 <td><a id="runcontext.prefix"></a><code>prefix</code> (required)</td>
@@ -2618,22 +2806,22 @@
 <tr>
 <td><a id="runcontext.sidecarkey"></a><code>sidecarKey</code> (required)</td>
 <td>string</td>
-<td><strong>Sidecar key.</strong> The sidecar's S3 key.</td>
+<td><strong>Sidecar key.</strong> Where the sidecar would be in its folder: the folder, then the submitted sidecar file's name. The sidecar itself is only in Synapse.</td>
 </tr>
 <tr>
-<td><a id="runcontext.sidecarversionid"></a><code>sidecarVersionId</code> (required)</td>
+<td><a id="runcontext.sidecarentityid"></a><code>sidecarEntityId</code> (required)</td>
 <td>string</td>
-<td><strong>Sidecar version.</strong> The sidecar's S3 version ID.</td>
+<td><strong>Sidecar entity.</strong> The run's <code>submissionEntityId</code>: the file in the Upload Task's submissions folder that Synapse stored the submitted sidecar as.</td>
 </tr>
 <tr>
-<td><a id="runcontext.sidecarrequestid"></a><code>sidecarRequestId</code> (required)</td>
-<td>string</td>
-<td><strong>Sidecar upload request.</strong> The S3 request ID of the sidecar's upload, which its <a href="../how-it-works/run.html#waitforsubmitter">CloudTrail</a> record has too: WaitForSubmitter finds the uploader by it.</td>
+<td><a id="runcontext.sidecarentityversion"></a><code>sidecarEntityVersion</code> (required)</td>
+<td>integer</td>
+<td><strong>Sidecar entity version.</strong> The run's <code>submissionVersionNumber</code>: the version of that file the run read, which the run's <a href="glossary.html#provenance-activity">provenance activity</a> used.</td>
 </tr>
 <tr>
 <td><a id="runcontext.sourceid"></a><code>sourceId</code> (required)</td>
 <td>string</td>
-<td><strong>Source.</strong> The bucket's <a href="#bucket.source_id"><code>source_id</code></a>.</td>
+<td><strong>Source.</strong> The Upload Task's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a>.</td>
 </tr>
 <tr>
 <td><a id="runcontext.contributorid"></a><code>contributorId</code> (required)</td>
@@ -2656,19 +2844,54 @@
 <td><strong>Sidecar version.</strong> The sidecar's RDDC version, which every file the run indexes is annotated with; null for a rejected batch.</td>
 </tr>
 <tr>
-<td><a id="runcontext.projectname"></a><code>projectName</code> (required)</td>
-<td>string</td>
-<td><strong>Project.</strong> The name of the bucket's Synapse project.</td>
-</tr>
-<tr>
 <td><a id="runcontext.runasprincipalid"></a><code>runAsPrincipalId</code> (required)</td>
 <td>string</td>
-<td><strong>Service account.</strong> The bucket's <a href="#bucket.service_account_id"><code>service_account_id</code></a>, which every Synapse call is made as.</td>
+<td><strong>Data manager.</strong> The Upload Task's <code>runAsPrincipalId</code>, the user every Synapse call is made as.</td>
 </tr>
 <tr>
-<td><a id="runcontext.patsecretarn"></a><code>patSecretArn</code> (required)</td>
+<td><a id="runcontext.tokenref"></a><code>tokenRef</code> (required)</td>
 <td>string</td>
-<td><strong>PAT secret.</strong> The ARN of the pipeline's secret holding the <a href="glossary.html#service-account">service account</a>'s Synapse <a href="glossary.html#personal-access-token">personal access token</a> (PAT).</td>
+<td><strong>Token reference.</strong> The ARN of the run's own Secrets Manager secret, which holds the token the run acts with.</td>
+</tr>
+<tr>
+<td><a id="runcontext.submitter"></a><code>submitter</code> (required)</td>
+<td>object</td>
+<td><strong>Submitter.</strong> Who submitted the sidecar: the run's <a href="glossary.html#submittedby"><code>submittedBy</code></a> in Synapse.</td>
+</tr>
+<tr>
+<td><a id="runcontext.submitter.submittedby"></a><code>submitter.submittedBy</code> (required)</td>
+<td>string or null</td>
+<td><strong>Submitted by.</strong> The Synapse user ID of who submitted the sidecar the run read.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage"></a><code>storage</code> (required)</td>
+<td>object</td>
+<td><strong>Storage.</strong> Where the run registers the batch and its report: the Upload Task's project, storage location and folders, then the run's provenance activity, which <a href="../how-it-works/run.html#resolvestorage">ResolveStorage</a> adds.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage.projectid"></a><code>storage.projectId</code> (required)</td>
+<td>string</td>
+<td><strong>Project.</strong> The Upload Task's project, which the data manager created.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage.datastoragelocationid"></a><code>storage.dataStorageLocationId</code> (required)</td>
+<td>integer</td>
+<td><strong>Storage location.</strong> The Upload Task's <code>dataStorageLocationId</code>: the data manager's storage location on the bucket, without STS, in which each file handle is created.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage.datafolderid"></a><code>storage.dataFolderId</code> (required)</td>
+<td>string</td>
+<td><strong>Data folder.</strong> The Upload Task's <code>dataFolderId</code>: the folder under which each file is registered at its S3 key.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage.reportfolderid"></a><code>storage.reportFolderId</code> (required)</td>
+<td>string</td>
+<td><strong>Report folder.</strong> The Upload Task's <code>reportFolderId</code>: the folder that receives the batch's report.</td>
+</tr>
+<tr>
+<td><a id="runcontext.storage.activityid"></a><code>storage.activityId</code></td>
+<td>string or null</td>
+<td><strong>Provenance activity.</strong> The run's own provenance activity, which used the sidecar's version; null for a rejected batch. Set by ResolveStorage.</td>
 </tr>
 <tr>
 <td><a id="runcontext.notify"></a><code>notify</code> (required)</td>
@@ -2713,13 +2936,15 @@
 <tr>
 <td><a id="runcontext.traceparent"></a><code>traceparent</code> (required)</td>
 <td>string</td>
-<td><strong>Trace parent.</strong> The <a href="https://www.w3.org/TR/trace-context/#traceparent-header">W3C traceparent</a> of Prepare's span, the root of the run's trace, so that each later state's span is its child; empty when tracing is off.</td>
+<td><strong>Trace parent.</strong> The <a href="https://www.w3.org/TR/trace-context/#traceparent-header">W3C traceparent</a> of Prepare's span, a child of Invoke's (the run's root), so that each later state's span is its child; empty when tracing is off.</td>
 </tr>
 </tbody>
 </table>
 <details class="note">
 <summary>Details</summary>
 <dl>
+<dt><a href="#runcontext.tokenref"><code>tokenRef</code></a></dt>
+<dd>The executor's Invoke function writes it; the cleanup function deletes it when the execution stops. Never the token itself.</dd>
 <dt><a href="#runcontext.annotationkeys"><code>annotationKeys</code></a></dt>
 <dd><a href="../how-it-works/run.html#syncfiles">Sync</a> compares and replaces only these keys, the keys under <code>ext.</code> and the run's own attribution annotations.</dd>
 </dl>
@@ -2757,7 +2982,7 @@
 <tr>
 <td><a id="runoutcome.sidecarkey"></a><code>sidecarKey</code> (required)</td>
 <td>string</td>
-<td><strong>Sidecar key.</strong> The sidecar's S3 key: the row whose <a href="#reportrow.relativepath"><code>relativePath</code></a> is this key relative to <a href="#runoutcome.prefix"><code>prefix</code></a> is the sidecar's own row, not a data file's.</td>
+<td><strong>Sidecar key.</strong> Where the sidecar would be in its folder: the folder, then the submitted sidecar file's name; the sidecar itself is only in Synapse.</td>
 </tr>
 <tr>
 <td><a id="runoutcome.batchid"></a><code>batchId</code> (required)</td>
@@ -2777,17 +3002,17 @@
 <tr>
 <td><a id="runoutcome.rejected"></a><code>rejected</code> (required)</td>
 <td>boolean</td>
-<td><strong>Rejected.</strong> Whether the batch was rejected, by <a href="../how-it-works/run.html#prepare">Prepare</a>'s checks or because another folder holds its <a href="#runoutcome.batchid"><code>batchId</code></a>: then no file was registered, and the sidecar's row has every issue in <a href="#reportrow.message"><code>message</code></a>.</td>
+<td><strong>Rejected.</strong> Whether <a href="../how-it-works/run.html#prepare">Prepare</a>'s checks rejected the batch: then no file was registered, and the sidecar's row has every issue in <a href="#reportrow.message"><code>message</code></a>.</td>
 </tr>
 <tr>
 <td><a id="runoutcome.submittedby"></a><code>submittedBy</code> (required)</td>
 <td>string or null</td>
-<td><strong>Submitted by.</strong> The Synapse user whose STS credentials uploaded the sidecar; null when it is unknown (<a href="#runoutcome.submitter"><code>submitter</code></a> says why).</td>
+<td><strong>Submitted by.</strong> The Synapse user who uploaded the sidecar's version; null when it is unknown (<a href="#runoutcome.submitter"><code>submitter</code></a> says why).</td>
 </tr>
 <tr>
 <td><a id="runoutcome.submitter"></a><code>submitter</code> (required)</td>
-<td>one of <a href="#runoutcome.submitter.synapse_sts"><code>SYNAPSE_STS</code></a>, <a href="#runoutcome.submitter.other_credentials"><code>OTHER_CREDENTIALS</code></a>, <a href="#runoutcome.submitter.no_record"><code>NO_RECORD</code></a>, <a href="#runoutcome.submitter.not_checked"><code>NOT_CHECKED</code></a></td>
-<td><strong>Uploader.</strong> How <a href="#runoutcome.submittedby"><code>submittedBy</code></a> was decided, from the <a href="../how-it-works/run.html#waitforsubmitter">CloudTrail</a> record of the sidecar's upload (WaitForSubmitter).</td>
+<td>one of <a href="#runoutcome.submitter.synapse_submission"><code>SYNAPSE_SUBMISSION</code></a>, <a href="#runoutcome.submitter.not_checked"><code>NOT_CHECKED</code></a></td>
+<td><strong>Uploader.</strong> How <a href="#runoutcome.submittedby"><code>submittedBy</code></a> was decided.</td>
 </tr>
 <tr>
 <td><a id="runoutcome.activityid"></a><code>activityId</code> (required)</td>
@@ -2797,7 +3022,7 @@
 <tr>
 <td><a id="runoutcome.published"></a><code>published</code> (required)</td>
 <td>object or null</td>
-<td><strong>Published.</strong> What Finalize published to the project; null when it published nothing: the run had no storage (ResolveStorage failed), or publishing failed.</td>
+<td><strong>Published.</strong> What Finalize published to the project; null when publishing failed.</td>
 </tr>
 <tr>
 <td><a id="runoutcome.published.recordsetid"></a><code>published.recordSetId</code> (required)</td>
@@ -2808,6 +3033,11 @@
 <td><a id="runoutcome.published.recordsetversion"></a><code>published.recordSetVersion</code> (required)</td>
 <td>integer</td>
 <td><strong>Report version.</strong> The RecordSet's version this run stored.</td>
+</tr>
+<tr>
+<td><a id="runoutcome.published.filehandleid"></a><code>published.fileHandleId</code> (required)</td>
+<td>string</td>
+<td><strong>Report file.</strong> The file handle of the report's CSV, the run's <code>resultFileHandleId</code> in Synapse.</td>
 </tr>
 <tr>
 <td><a id="runoutcome.published.batchfolderid"></a><code>published.batchFolderId</code> (required)</td>
@@ -2831,26 +3061,20 @@
 </thead>
 <tbody>
 <tr>
-<td><a id="runoutcome.submitter.synapse_sts"></a><code>SYNAPSE_STS</code></td>
-<td><strong>Synapse upload session.</strong> The record names a Synapse STS session: the sidecar came through a Synapse upload session, and <a href="#runoutcome.submittedby"><code>submittedBy</code></a> is its user.</td>
-</tr>
-<tr>
-<td><a id="runoutcome.submitter.other_credentials"></a><code>OTHER_CREDENTIALS</code></td>
-<td><strong>Other credentials.</strong> The record names no Synapse STS session: the sidecar was not uploaded with Synapse STS credentials, so <a href="#runoutcome.submittedby"><code>submittedBy</code></a> is unknown.</td>
-</tr>
-<tr>
-<td><a id="runoutcome.submitter.no_record"></a><code>NO_RECORD</code></td>
-<td><strong>No record in time.</strong> No CloudTrail record of the upload arrived within <a href="#sync.submitter_wait_seconds"><code>SYNC.submitter_wait_seconds</code></a>, so <a href="#runoutcome.submittedby"><code>submittedBy</code></a> is unknown.</td>
+<td><a id="runoutcome.submitter.synapse_submission"></a><code>SYNAPSE_SUBMISSION</code></td>
+<td><strong>Synapse submission.</strong> <a href="#runoutcome.submittedby"><code>submittedBy</code></a> is the user who submitted the sidecar to the Upload Task, as Synapse records it (the run's <a href="#runoutcome.submittedby"><code>submittedBy</code></a>).</td>
 </tr>
 <tr>
 <td><a id="runoutcome.submitter.not_checked"></a><code>NOT_CHECKED</code></td>
-<td><strong>Not checked.</strong> WaitForSubmitter did not run: the batch was rejected, or a step before it failed.</td>
+<td><strong>Not checked.</strong> Prepare did not read the sidecar: a step before it failed.</td>
 </tr>
 </tbody>
 </table>
 <details class="note">
 <summary>Details</summary>
 <dl>
+<dt><a href="#runoutcome.sidecarkey"><code>sidecarKey</code></a></dt>
+<dd>The row whose <a href="#reportrow.relativepath"><code>relativePath</code></a> is this key relative to <a href="#runoutcome.prefix"><code>prefix</code></a> is the sidecar's own row, not a data file's.</dd>
 <dt><a href="#runoutcome.cause"><code>cause</code></a></dt>
 <dd>The cause lists the caught step's error, the failed Map batches and the first one's error, the <a href="#filestatus.error"><code>ERROR</code></a> rows and their 3 most common messages, the failed files' 3 most common errors, and why the report was not published, each at most 300 characters. Null for any other outcome.</dd>
 <dt><a href="#runoutcome.activityid"><code>activityId</code></a></dt>

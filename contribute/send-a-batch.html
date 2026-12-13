@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -624,15 +626,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#upload-the-batch" class="md-nav__link">
+  <a href="#upload-and-submit-the-batch" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        5. Upload the batch
+        5. Upload and submit the batch
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5. Upload the batch">
+    <nav class="md-nav" aria-label="5. Upload and submit the batch">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -652,10 +654,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#wait-for-the-message" class="md-nav__link">
+  <a href="#watch-the-run" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        6. Wait for the message
+        6. Watch the run
       </span>
     </span>
   </a>
@@ -1007,6 +1009,8 @@
       
         
       
+        
+      
     
     
     
@@ -1129,6 +1133,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1383,15 +1414,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#upload-the-batch" class="md-nav__link">
+  <a href="#upload-and-submit-the-batch" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        5. Upload the batch
+        5. Upload and submit the batch
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5. Upload the batch">
+    <nav class="md-nav" aria-label="5. Upload and submit the batch">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -1411,10 +1442,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#wait-for-the-message" class="md-nav__link">
+  <a href="#watch-the-run" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        6. Wait for the message
+        6. Watch the run
       </span>
     </span>
   </a>
@@ -1522,18 +1553,22 @@
 
 
 <h1 id="sending-a-batch">Sending a batch<a class="headerlink" href="#sending-a-batch" title="Permanent link">&para;</a></h1>
-<p>Prepare a local folder, draft and validate its <a href="../reference/glossary.html#sidecar">sidecar</a>, and upload the folder with the sidecar last. The steps are the same for every batch. Each step ends with the worked example: a batch <code>first-batch-01</code> of one made-up CSV file, with the example values from <a href="index.html#your-values">Your values</a>.</p>
+<p>Lay out a local folder, draft and validate its <a href="../reference/glossary.html#sidecar">sidecar</a>, upload the files, submit the sidecar to your project's <a href="../reference/glossary.html#upload-task">Upload Task</a>, and watch the run.
+The steps are the same for every batch.</p>
 <p><strong>Before starting:</strong> every row of the <a href="index.html#preconditions">preconditions</a> holds.</p>
+<p><strong>The worked example.</strong> Each step ends with batch <code>local-08</code>: three synthetic files sent to the <a href="../develop/local.html">local stack</a> on 2026-12-13, with the values of <a href="index.html#your-values">Your values</a>.
+Its commands and outputs are real; only the token is left out.</p>
 <div class="admonition note">
 <p class="admonition-title">A test batch stays</p>
-<p><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> delete nothing, so the example's file stays in your bucket and your project. Send test data to a project meant for it, if you have one.</p>
+<p><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> delete nothing, so a test batch's files stay in your bucket and your project.
+Send test data to a project meant for it, if you have one.</p>
 </div>
 <h2 id="1-choose-the-batch-id">1. Choose the batch ID<a class="headerlink" href="#1-choose-the-batch-id" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Choose a <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a> that no other batch of your source has used, by the <a href="#naming-rules">naming rules</a>.</li>
-<li>Your batch's folder in the bucket is <code>&lt;sourceId&gt;/&lt;batchId&gt;/</code>. A sidecar in any other folder rejects the batch.</li>
+<li>Your batch's folder in the bucket is <code>&lt;sourceId&gt;/&lt;batchId&gt;/</code>. A sidecar whose <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names any other folder rejects the batch.</li>
 </ol>
-<p><strong>Example:</strong> the batch ID <code>first-batch-01</code> gives the folder <code>example-source-dev/first-batch-01/</code>. If your project already has a batch <code>first-batch-01</code>, use <code>first-batch-02</code> in this step and in every later one.</p>
+<p><strong>Example:</strong> the batch ID <code>local-08</code> gives the folder <code>example-source-local/local-08/</code>.</p>
 <h3 id="naming-rules">Naming rules<a class="headerlink" href="#naming-rules" title="Permanent link">&para;</a></h3>
 <p>Synapse holds each file at the same path as its key in the bucket, so every name must be a valid Synapse name.</p>
 <table>
@@ -1562,37 +1597,38 @@
 <p>Anyone who can view the project sees every folder name, file name and <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>.</p>
 </div>
 <h2 id="2-lay-out-the-local-folder">2. Lay out the local folder<a class="headerlink" href="#2-lay-out-the-local-folder" title="Permanent link">&para;</a></h2>
-<p>Lay out a local folder exactly as the batch's folder should look in the bucket and in Synapse, subfolders included.</p>
-<p><strong>Example:</strong> a folder <code>my-first-batch</code> with one CSV file in a <code>registry</code> subfolder.</p>
-<div class="highlight"><pre><span></span><code><span class="go">mkdir -p my-first-batch/registry</span>
-<span class="go">printf 'subject_id,visit_year,diagnosis\nP001,2024,example\nP002,2025,example\nP003,2025,example\n' \</span>
-<span class="go">  &gt; my-first-batch/registry/visits.csv</span>
+<p>Lay out a local folder exactly as the batch's folder should look in the bucket and in Synapse, subfolders included.
+Keep anything that is not part of the batch, such as a file table for <a href="#draft-the-sidecar">step 3</a>, outside the folder, since every file in it is uploaded.</p>
+<p><strong>Example:</strong> three synthetic files, the ones <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/make_fixtures.py"><code>tools/make_fixtures.py</code></a> writes for its <code>good</code> batch: a FHIR export, a CSV table and a README.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>find<span class="w"> </span>/tmp/fixtures/good<span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span><span class="p">|</span><span class="w"> </span>sort
+<span class="go">/tmp/fixtures/good/docs/README.txt</span>
+<span class="go">/tmp/fixtures/good/fhir/Patient.ndjson</span>
+<span class="go">/tmp/fixtures/good/registry/visits.csv</span>
 </code></pre></div>
 <h2 id="draft-the-sidecar">3. Draft the sidecar<a class="headerlink" href="#draft-the-sidecar" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Start the <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> command with your bucket's <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--source-id</code></a>, <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--contributor-id</code></a> and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--bucket</code></a> (<a href="index.html#your-values">Your values</a>), and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--prefix '{sourceId}/{batchId}/'</code></a>. That prefix makes the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> the batch's folder.</li>
 <li>Fill in <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--batch-id</code></a> with the batch ID from <a href="#1-choose-the-batch-id">step 1</a>, and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--contributor-contact</code></a> with the contact address the sidecar records.</li>
 <li>Add <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--attest-direct-identifiers-removed</code></a> once direct identifiers are removed from the data, and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--synthetic</code></a> for made-up data.</li>
-<li>Give the tool what it cannot detect, such as a file's subjects or class, in a file table (<a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--files</code></a>). The <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#file-tables">rddc-sidecar README</a> lists the table's columns. Keep the table outside the batch folder, since every file in the folder is uploaded.</li>
+<li>Give the tool what it cannot detect, such as a FHIR export's <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--export-time</code></a> or a file's subjects in a file table (<a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--files</code></a>). The <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#file-tables">rddc-sidecar README</a> lists the table's columns.</li>
 <li>Run the command on the local folder.</li>
 <li>Check each file's class, <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>additionalType</code></a>, against the RDDC model's <a href="https://sage-bionetworks.github.io/rddc-model/data-overview.html#choosing-a-class">guide to choosing a class</a>. The class sets the file's <a href="../reference/schemas.html#fileannotations.modality"><code>modality</code></a> annotation.</li>
 <li>Check the batch's sensitivity flags, and each file's own flags, against the <a href="https://sage-bionetworks.github.io/rddc-model/data-overview.html#sensitivity-flags-by-class">sensitivity flags by class</a>. A flag that neither the file, its class nor the batch sets takes the value that claims less: <code>false</code> for <a href="../reference/schemas.html#fileannotations.directidentifiersremoved"><code>directIdentifiersRemoved</code></a> and <a href="../reference/schemas.html#fileannotations.synthetic"><code>synthetic</code></a>, and <code>true</code> for each <a href="../reference/schemas.html#fileannotations"><code>contains*</code></a> flag.</li>
 </ol>
-<p><strong>Result:</strong> the last line that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> prints says the sidecar is <code>ok</code>. The note and the warning about a source descriptor are expected: a run checks the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a> and <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorId</code></a> against your bucket's values instead.</p>
-<p><strong>Example:</strong> a file table that names the CSV's three <a href="https://sage-bionetworks.github.io/rddc-model/concepts.html#subjects">subjects</a>, then the <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> command with the example values, the batch's values and the two flags for made-up data.</p>
-<div class="highlight"><pre><span></span><code><span class="go">printf 'key,subject_id\nregistry/visits.csv,P001\nregistry/visits.csv,P002\nregistry/visits.csv,P003\n' \</span>
-<span class="go">  &gt; files.csv</span>
-<span class="go">rddc-sidecar generate my-first-batch --files files.csv \</span>
-<span class="go">  --source-id example-source-dev --contributor-id example-contributor-dev \</span>
-<span class="go">  --bucket rapid-dev-provider-example --prefix '{sourceId}/{batchId}/' \</span>
-<span class="go">  --batch-id first-batch-01 --contributor-contact you@example.org \</span>
-<span class="go">  --synthetic --attest-direct-identifiers-removed</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>note: no source descriptor: register checks are deferred to receipt (FR-29)
-wrote my-first-batch/_sidecar.json
-sidecar
-  warning register.descriptor_absent    no source descriptor; register checks are deferred to receipt
-my-first-batch/_sidecar.json: ok (0 errors, 1 warnings, 0 info)
+<p><strong>Result:</strong> the last line that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> prints says the sidecar is <code>ok</code>.
+The notes and the warning about a source descriptor are expected: a run checks the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a> and <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorId</code></a> against your bucket's values instead.</p>
+<p><strong>Example:</strong> the export has no status manifest, so <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--export-time</code></a> gives its time.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>rddc-sidecar<span class="w"> </span>generate<span class="w"> </span>/tmp/fixtures/good<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--source-id<span class="w"> </span>example-source-local<span class="w"> </span>--contributor-id<span class="w"> </span>example-contributor-local<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--bucket<span class="w"> </span>rapid-local-provider<span class="w"> </span>--prefix<span class="w"> </span><span class="s1">'{sourceId}/{batchId}/'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--batch-id<span class="w"> </span>local-08<span class="w"> </span>--contributor-contact<span class="w"> </span>data-steward@example.org<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--export-time<span class="w"> </span><span class="m">2026</span>-12-01T00:00:00Z<span class="w"> </span>--synthetic<span class="w"> </span>--attest-direct-identifiers-removed
+<span class="go">note: no source descriptor: register checks are deferred to receipt (FR-29)</span>
+<span class="go">note: docs/README.txt: documentation file with nothing to document in its directory; `about` is left out</span>
+<span class="go">wrote /tmp/fixtures/good/_sidecar.json</span>
+<span class="go">sidecar</span>
+<span class="go">  warning register.descriptor_absent    no source descriptor; register checks are deferred to receipt</span>
+<span class="go">/tmp/fixtures/good/_sidecar.json: ok (0 errors, 1 warnings, 0 info)</span>
 </code></pre></div>
 <p>The RDDC model's <a href="https://sage-bionetworks.github.io/rddc-model/sidecar-overview.html">sidecar overview</a> and <a href="https://sage-bionetworks.github.io/rddc-model/reference.html">schema reference</a> describe every field of a sidecar.</p>
 <h2 id="confirm-and-validate-the-sidecar">4. Confirm and validate the sidecar<a class="headerlink" href="#confirm-and-validate-the-sidecar" title="Permanent link">&para;</a></h2>
@@ -1601,93 +1637,102 @@ my-first-batch/_sidecar.json: ok (0 errors, 1 warnings, 0 info)
 <li>Validate the sidecar against the schema and your files with <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a>, and fix every error. Warnings reject nothing.</li>
 <li>Check the <a href="checks.html#rules-this-pipeline-adds">rules this pipeline adds</a>, which <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> does not check. With the pinned rddc-sidecar, a sidecar that the command of <a href="#draft-the-sidecar">Draft the sidecar</a> writes meets every rule this pipeline adds but the <a href="#naming-rules">naming rules</a>.</li>
 </ol>
-<p>Each run validates the sidecar again with the <a href="checks.html#the-rddc-validator">same validator</a>, at the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/rddc_sidecar.py">commit this pipeline pins</a>. A sidecar that passes <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> at that commit passes the RDDC model's rules when the run receives it.</p>
-<p><strong>Result:</strong> <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> prints <code>ok (0 errors, …)</code>. The sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is the batch's folder, <code>s3://&lt;bucket&gt;/&lt;sourceId&gt;/&lt;batchId&gt;/</code>.</p>
+<p>Each run validates the sidecar again with the <a href="checks.html#the-rddc-validator">same validator</a>, at the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/rddc_sidecar.py">commit this pipeline pins</a>.</p>
+<p><strong>Result:</strong> <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar validate</code></a> prints <code>ok (0 errors, …)</code>.
+The sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is the batch's folder, <code>s3://&lt;bucket&gt;/&lt;sourceId&gt;/&lt;batchId&gt;/</code>.</p>
 <p><strong>Example:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="go">rddc-sidecar confirm my-first-batch/_sidecar.json --all-inferred</span>
-<span class="go">rddc-sidecar validate my-first-batch/_sidecar.json</span>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>rddc-sidecar<span class="w"> </span>confirm<span class="w"> </span>/tmp/fixtures/good/_sidecar.json<span class="w"> </span>--all-inferred
+<span class="go">confirmed 0, rejected 0; previous version kept as /tmp/fixtures/good/_sidecar.json.bak</span>
+<span class="gp">$ </span>rddc-sidecar<span class="w"> </span>validate<span class="w"> </span>/tmp/fixtures/good/_sidecar.json
+<span class="go">sidecar</span>
+<span class="go">  warning register.descriptor_absent    no source descriptor; register checks are deferred to receipt</span>
+<span class="go">/tmp/fixtures/good/_sidecar.json: ok (0 errors, 1 warnings, 0 info)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>confirmed 0, rejected 0; previous version kept as my-first-batch/_sidecar.json.bak
-sidecar
-  warning register.descriptor_absent    no source descriptor; register checks are deferred to receipt
-my-first-batch/_sidecar.json: ok (0 errors, 1 warnings, 0 info)
-</code></pre></div>
-<p>The sidecar <code>my-first-batch/_sidecar.json</code> names the batch's folder and the file:</p>
-<div class="highlight"><pre><span></span><code><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3://rapid-dev-provider-example/example-source-dev/first-batch-01/"</span><span class="p">,</span>
-<span class="nt">"sourceId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-dev"</span><span class="p">,</span>
-<span class="nt">"batchId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"first-batch-01"</span><span class="p">,</span>
+<p>The sidecar names the batch's folder, and gives each file's class (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>additionalType</code></a>), its path inside the folder (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>contentUrl</code></a>), its size (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>contentSize</code></a>) and its <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>md5</code></a>:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3://rapid-local-provider/example-source-local/local-08/"</span><span class="p">,</span>
+<span class="nt">"sourceId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-local"</span><span class="p">,</span>
+<span class="nt">"batchId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local-08"</span><span class="p">,</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="nt">"additionalType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc:TabularFile"</span><span class="p">,</span>
 <span class="nt">"contentUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"registry/visits.csv"</span><span class="p">,</span>
-<span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"86 B"</span><span class="p">,</span>
-<span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ce38f06c52ba9361c7c80601fcd0b940"</span><span class="p">,</span>
+<span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"73 B"</span><span class="p">,</span>
+<span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ef7767222e015e347d2dcdcaed7dba8a"</span><span class="p">,</span>
 </code></pre></div>
-<p>The file's entry gives its RDDC class (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>additionalType</code></a>), its path inside the batch's folder (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>contentUrl</code></a>), its size (<a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>contentSize</code></a>) and its <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>md5</code></a>.</p>
 <details class="example">
-<summary>The whole sidecar</summary>
-<p>The sidecar's long <a href="https://sage-bionetworks.github.io/rddc-model/foundations.html#json-ld-json-with-meaning-attached"><code>@context</code></a> is shortened here to <code>"…"</code>. Your sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>@id</code></a> and <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>dateCreated</code></a> differ.</p>
+<summary>The sidecar the example run submitted</summary>
+<p>The sidecar that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> wrote and <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar confirm</code></a> kept, as the run submitted it.
+Its long <a href="https://sage-bionetworks.github.io/rddc-model/foundations.html#json-ld-json-with-meaning-attached"><code>@context</code></a>, 28 of its 30 subjects and 28 of the FHIR file's 30 <code>subjectIds</code> are shortened here to <code>…</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"@context"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:1b9e7874-cc57-4f76-9a93-145c63e829a3"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:ec5beab0-1028-4ad4-a901-0c9f5baf7675"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sc:Dataset"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"conformsTo"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="s2">"http://mlcommons.org/croissant/1.1"</span><span class="p">,</span>
-<span class="w">    </span><span class="s2">"https://w3id.org/rddc/sidecar/0.1.0"</span>
-<span class="w">  </span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-dev/first-batch-01"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3://rapid-dev-provider-example/example-source-dev/first-batch-01/"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"dateCreated"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-11T07:01:09Z"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"wasAttributedTo"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sc:SoftwareApplication"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc-sidecar"</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"softwareVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.0"</span>
-<span class="w">  </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"contributorId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-contributor-dev"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"contributorContact"</span><span class="p">:</span><span class="w"> </span><span class="s2">"you@example.org"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"sourceId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-dev"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"batchId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"first-batch-01"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"conformsTo"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"http://mlcommons.org/croissant/1.1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"https://w3id.org/rddc/sidecar/0.1.0"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-local/local-08"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3://rapid-local-provider/example-source-local/local-08/"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"dateCreated"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-13T07:00:32Z"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"wasAttributedTo"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sc:SoftwareApplication"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc-sidecar"</span><span class="p">,</span><span class="w"> </span><span class="nt">"softwareVersion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.1.0"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"contributorId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-contributor-local"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"contributorContact"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data-steward@example.org"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"sourceId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"example-source-local"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batchId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local-08"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"interaction"</span><span class="p">:</span><span class="w"> </span><span class="s2">"add"</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"sensitivity"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"directIdentifiersRemoved"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"synthetic"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
-<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"sensitivity"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"directIdentifiersRemoved"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"synthetic"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"containsDates"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"subjects"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"subjectId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"P001"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"idSystem"</span><span class="p">:</span><span class="w"> </span><span class="s2">"contributor"</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"subjectId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"P002"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"idSystem"</span><span class="p">:</span><span class="w"> </span><span class="s2">"contributor"</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"subjectId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"P003"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"idSystem"</span><span class="p">:</span><span class="w"> </span><span class="s2">"contributor"</span>
-<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"subjectId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"S0001"</span><span class="p">,</span><span class="w"> </span><span class="nt">"idSystem"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fhir_patient_id"</span><span class="p">},</span>
+<span class="w">    </span><span class="s2">"…"</span><span class="p">,</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"subjectId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"S0030"</span><span class="p">,</span><span class="w"> </span><span class="nt">"idSystem"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fhir_patient_id"</span><span class="p">}</span>
 <span class="w">  </span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"distribution"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:b8304403-1027-5b66-8563-b5ac09e8fa6c"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fhir_bulk_export"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cr:FileSet"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"additionalType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc:FhirBulkExport"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FHIR bulk export (fhir/)"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"encodingFormat"</span><span class="p">:</span><span class="w"> </span><span class="s2">"application/fhir+ndjson"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"includes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"fhir/*.ndjson"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"hasPart"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:de6d033d-ce7a-5190-b743-59ea8d4519ea"</span><span class="p">}],</span>
+<span class="w">      </span><span class="nt">"conformsTo"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"http://hl7.org/fhir/R4"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"exportTime"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-12-01T00:00:00Z"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"subjectCount"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"valueOrigins"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/exportTime"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option.export_time"</span><span class="p">}]</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:9fe0217c-6114-58c1-be51-d4468a442317"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cr:FileObject"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"additionalType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc:DocumentationFile"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"docs/README.txt"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"contentUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"docs/README.txt"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"58 B"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"encodingFormat"</span><span class="p">:</span><span class="w"> </span><span class="s2">"text/plain"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"e99e07df9b9b0d9361fb1770dc28d388"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"sha256"</span><span class="p">:</span><span class="w"> </span><span class="s2">"e4f165d0effec2f0711a5c2ac4467169ea91a35475cfd5debb184feacbed2433"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:de6d033d-ce7a-5190-b743-59ea8d4519ea"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cr:FileObject"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"additionalType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc:FhirNdjsonFile"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fhir/Patient.ndjson"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"contentUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"fhir/Patient.ndjson"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1200 B"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"encodingFormat"</span><span class="p">:</span><span class="w"> </span><span class="s2">"application/fhir+ndjson"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"7ae471066dddc16a2c97c5cba9dfdfcd"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"sha256"</span><span class="p">:</span><span class="w"> </span><span class="s2">"694ed92a104565572073825c3653e4868baed754280a75add4e105186c50b445"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"resourceType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Patient"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"subjectIds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"S0001"</span><span class="p">,</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="s2">"S0030"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"recordCount"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"@id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"urn:uuid:140528e0-879c-55b8-beb4-4407fdb39f68"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"@type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cr:FileObject"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"additionalType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"rddc:TabularFile"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"registry/visits.csv"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"contentUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"registry/visits.csv"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"86 B"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"contentSize"</span><span class="p">:</span><span class="w"> </span><span class="s2">"73 B"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"encodingFormat"</span><span class="p">:</span><span class="w"> </span><span class="s2">"text/csv"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ce38f06c52ba9361c7c80601fcd0b940"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"sha256"</span><span class="p">:</span><span class="w"> </span><span class="s2">"f868b4de14cf15adf6084fc65153847d9b331bce9f1aa797a51f2d23d9a28221"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"subjectIds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">        </span><span class="s2">"P001"</span><span class="p">,</span>
-<span class="w">        </span><span class="s2">"P002"</span><span class="p">,</span>
-<span class="w">        </span><span class="s2">"P003"</span>
-<span class="w">      </span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"md5"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ef7767222e015e347d2dcdcaed7dba8a"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"sha256"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4a50b8aaaf1e2be56f58efb5adb72aa235a97723780ffbab66bfcf85e077bcad"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"recordCount"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"valueOrigins"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">        </span><span class="p">{</span>
-<span class="w">          </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/subjectIds"</span><span class="p">,</span>
-<span class="w">          </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
-<span class="w">          </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"manifest"</span>
-<span class="w">        </span><span class="p">},</span>
 <span class="w">        </span><span class="p">{</span>
 <span class="w">          </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/tableName"</span><span class="p">,</span>
 <span class="w">          </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"detected"</span><span class="p">,</span>
@@ -1698,26 +1743,11 @@ my-first-batch/_sidecar.json: ok (0 errors, 1 warnings, 0 info)
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"valueOrigins"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/contributorId"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/contributorContact"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/sourceId"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/url"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span>
-<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/contributorId"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/contributorContact"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/sourceId"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/url"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"option"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/sensitivity/containsDates"</span><span class="p">,</span><span class="w"> </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"detected"</span><span class="p">,</span><span class="w"> </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"content"</span><span class="p">},</span>
 <span class="w">    </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"fieldPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/sensitivity/directIdentifiersRemoved"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"declared"</span><span class="p">,</span>
@@ -1732,23 +1762,57 @@ my-first-batch/_sidecar.json: ok (0 errors, 1 warnings, 0 info)
 <span class="p">}</span>
 </code></pre></div>
 </details>
-<h2 id="upload-the-batch">5. Upload the batch<a class="headerlink" href="#upload-the-batch" title="Permanent link">&para;</a></h2>
+<h2 id="upload-and-submit-the-batch">5. Upload and submit the batch<a class="headerlink" href="#upload-and-submit-the-batch" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Export your <a href="../reference/glossary.html#personal-access-token">personal access token</a> as <a href="https://python-docs.synapse.org/en/stable/tutorials/authentication/#use-environment-variable"><code>SYNAPSE_AUTH_TOKEN</code></a>. When the variable is unset, <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> logs in with <a href="https://python-docs.synapse.org/en/stable/tutorials/authentication/#use-synapseconfig"><code>~/.synapseConfig</code></a>.</li>
-<li>Find your <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's Synapse ID (<a href="index.html#your-values">Your values</a>). That folder issues the <a href="../reference/glossary.html#upload-credentials">upload credentials</a>.</li>
-<li>In the folder where you saved <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>, run <code>python contribute.py --sts-folder &lt;sts folder ID&gt; &lt;local folder&gt;</code>. <code>&lt;local folder&gt;</code> is the folder you laid out in <a href="#2-lay-out-the-local-folder">step 2</a>.</li>
+<li>
+<p>In the folder where you saved <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>, run it on the local folder of <a href="#2-lay-out-the-local-folder">step 2</a>, with these options from <a href="index.html#your-values">Your values</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--sts-folder</code></td>
+<td>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's Synapse ID, which issues the <a href="../reference/glossary.html#upload-credentials">upload credentials</a></td>
+</tr>
+<tr>
+<td><code>--task</code></td>
+<td>The <a href="../reference/glossary.html#upload-task">Upload Task</a>'s ID</td>
+</tr>
+<tr>
+<td><code>--attest</code></td>
+<td>The version of the attestation text you accept, the project's <a href="../reference/schemas.html#project.attestation_text_version"><code>attestation_text_version</code></a>, which the run records</td>
+</tr>
+<tr>
+<td><code>--endpoint</code></td>
+<td>The Synapse stack's base URL, only for a stack other than Synapse's production stack</td>
+</tr>
+</tbody>
+</table>
+</li>
 </ol>
-<p><strong>Result:</strong> the script prints a line for each file it uploads or skips. Its last line, for the sidecar, ends with <code>indexing into &lt;folder&gt;/ has started</code>. The sidecar's arrival in the bucket starts a run of your batch.</p>
-<p><strong>Example:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="go">export SYNAPSE_AUTH_TOKEN=&lt;your personal access token&gt;</span>
-<span class="go">python contribute.py --sts-folder syn123 my-first-batch</span>
+<p><strong>Result:</strong> the script prints a line for each file it uploads or skips.
+Its last line says the sidecar is submitted, with the run that Synapse created: its <code>runId</code>, its <code>taskId</code> and its <code>state</code>, <code>PENDING</code>.</p>
+<p><strong>Example:</strong> the run ran from a rapid-infra checkout, hence <code>tools/</code>. The local stack's bucket is LocalStack's, so <code>AWS_ENDPOINT_URL</code> points the upload credentials there; a bucket on AWS needs no such line.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">SYNAPSE_AUTH_TOKEN</span><span class="o">=</span>&lt;your<span class="w"> </span>personal<span class="w"> </span>access<span class="w"> </span>token&gt;
+<span class="gp">$ </span><span class="nb">export</span><span class="w"> </span><span class="nv">AWS_ENDPOINT_URL</span><span class="o">=</span>http://localhost:4566
+<span class="gp">$ </span>python<span class="w"> </span>tools/contribute.py<span class="w"> </span>--endpoint<span class="w"> </span>http://localhost:8080/services-repository-develop-SNAPSHOT<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--sts-folder<span class="w"> </span>syn9602621<span class="w"> </span>--task<span class="w"> </span><span class="m">1001</span><span class="w"> </span>--attest<span class="w"> </span>intake-attestation-v1<span class="w"> </span>/tmp/fixtures/good
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/local-08/docs/README.txt</span>
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/local-08/fhir/Patient.ndjson</span>
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/local-08/registry/visits.csv</span>
+<span class="go">submitted _sidecar.json: {"runId": 118, "taskId": 1001, "trigger": "SUBMISSION", "submittedBy": "3412394", "runAs": "3412393", "executorId": "rapid-intake", "state": "PENDING", "submissionEntityId": "syn9602628", "submissionVersionNumber": 5, "batchId": "local-08", "attestationTextVersion": "intake-attestation-v1", ...}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>uploaded s3://rapid-dev-provider-example/example-source-dev/first-batch-01/registry/visits.csv
-uploaded s3://rapid-dev-provider-example/example-source-dev/first-batch-01/_sidecar.json; indexing into example-source-dev/first-batch-01/ has started
-</code></pre></div>
-<p><a href="upload-with-other-tools.html">Uploading with other tools</a> gives the AWS CLI and boto3 commands that work with the same credentials.</p>
+<p>The files went up with the upload credentials of the <code>sts</code> folder <code>syn9602621</code>.
+The sidecar went up through Synapse, which stored it as version 5 of <code>syn9602628</code> in the project's <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder.
+The run acts for the data manager, <code>runAs</code> <code>3412393</code>, and its <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> is the contributor, <code>3412394</code>.</p>
+<p><a href="upload-with-other-tools.html">Uploading with other tools</a> gives the AWS CLI and boto3 commands that upload the data files with the same credentials.</p>
 <div class="admonition warning">
-<p class="admonition-title">Never upload through the Synapse website</p>
+<p class="admonition-title">Never upload a data file through the Synapse website</p>
 <p>Synapse puts a file uploaded through its website into the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, at a key of its own choosing, and no run registers it.</p>
 </div>
 <h3 id="what-contributepy-does">What <code>contribute.py</code> does<a class="headerlink" href="#what-contributepy-does" title="Permanent link">&para;</a></h3>
@@ -1762,11 +1826,11 @@ uploaded s3://rapid-dev-provider-example/example-source-dev/first-batch-01/_side
 <tbody>
 <tr>
 <td>Every run</td>
-<td>Uploads every file in the local folder, whether the sidecar lists it or not, except hidden files and the <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>_sidecar.json.bak</code></a> that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar confirm</code></a> keeps. It uploads the sidecar last, under its own name, to the folder that the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names.</td>
+<td>Uploads every file in the local folder, whether the sidecar lists it or not, except hidden files and the <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>_sidecar.json.bak</code></a> that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar confirm</code></a> keeps, to the folder that the sidecar's <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> names. Then it uploads the sidecar to Synapse and submits it to the <a href="../reference/glossary.html#upload-task">Upload Task</a>, with your acceptance of the attestation text.</td>
 </tr>
 <tr>
 <td>A file already in the bucket</td>
-<td>Skips the file, even when your copy differs, since <a href="../reference/glossary.html#upload-credentials">upload credentials</a> never replace a file. Running the script again on the same folder uploads only the files still missing, then sends the same sidecar again.</td>
+<td>Skips the file, even when your copy differs, since <a href="../reference/glossary.html#upload-credentials">upload credentials</a> never replace a file. Running the script again on the same folder uploads only the files still missing, then submits the same sidecar again, which starts a new run.</td>
 </tr>
 <tr>
 <td>A file larger than 64 MiB</td>
@@ -1777,7 +1841,7 @@ uploaded s3://rapid-dev-provider-example/example-source-dev/first-batch-01/_side
 <td>Stops before it uploads anything.</td>
 </tr>
 <tr>
-<td>A sidecar that is not a JSON object, or whose <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is not <code>s3://&lt;bucket&gt;/&lt;folder&gt;/</code></td>
+<td>A sidecar that is not a JSON object, has no string <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>, or whose <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>url</code></a> is not <code>s3://&lt;bucket&gt;/&lt;folder&gt;/</code></td>
 <td>Stops before it uploads anything.</td>
 </tr>
 <tr>
@@ -1786,35 +1850,136 @@ uploaded s3://rapid-dev-provider-example/example-source-dev/first-batch-01/_side
 </tr>
 <tr>
 <td>An upload that outlasts the credentials' 12 hours</td>
-<td>Stops with an error before the sidecar goes up, so no run starts. Running the script again carries on where it stopped.</td>
+<td>Stops with an error before it submits the sidecar, so no run starts. Running the script again carries on where it stopped.</td>
+</tr>
+<tr>
+<td>A submission that Synapse refuses</td>
+<td>Stops with Synapse's error, and no run starts (<a href="checks.html#refused-at-submission">Refused at submission</a>).</td>
 </tr>
 </tbody>
 </table>
-<h2 id="wait-for-the-message">6. Wait for the message<a class="headerlink" href="#wait-for-the-message" title="Permanent link">&para;</a></h2>
+<h2 id="watch-the-run">6. Watch the run<a class="headerlink" href="#watch-the-run" title="Permanent link">&para;</a></h2>
+<p>Synapse invokes the <a href="../reference/glossary.html#executor"><code>rapid-intake</code></a> executor for the run, and the executor acts for the data manager on that run only (<a href="../how-it-works/run.html">A run, step by step</a>).
+Synapse holds the run's state, its progress, its message and, at the end, its outcome.</p>
 <ol>
-<li>Wait for the run. It first waits up to <a href="../reference/schemas.html#sync.submitter_wait_seconds"><code>SYNC.submitter_wait_seconds</code></a> (300 by default) for CloudTrail's record of who uploaded the sidecar, then registers the files. A larger batch takes longer.</li>
-<li>Read the message that Synapse emails to the project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists for the run's outcome. Its subject names the outcome, and its body links to the batch's <a href="../reference/glossary.html#report">report</a>.</li>
-<li>If you are on none of the outcome's lists, open the report in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder instead.</li>
+<li>Read the run in Synapse with the <code>taskId</code> and <code>runId</code> that <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> printed, through <a href="https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.CurationTaskController">Synapse's curation task API</a>: <code>GET /curation/task/&lt;taskId&gt;/run/&lt;runId&gt;</code>. Synapse shows a task's runs only to a principal that can read its project, which <a href="index.html#preconditions">View access</a> gives.</li>
+<li>Wait until the run's state is <code>COMPLETED</code>. A larger batch takes longer.</li>
+<li>Read its outcome, and go on as <a href="after-the-run.html">After the run</a> says for that outcome.</li>
 </ol>
-<p><strong>Result:</strong> the message's subject is <code>RAPID intake: succeeded</code>, <code>RAPID intake: succeeded with findings</code> or <code>RAPID intake: failed</code>. <a href="after-the-run.html">After the run</a> says what each outcome means and what to do next.</p>
-<p><strong>Example:</strong> after a few minutes, the subject is <code>RAPID intake: succeeded</code>, and the report <code>intake-report example-source-dev first-batch-01</code> has one row:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>What the run is doing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prepared: &lt;n&gt; files</code></td>
+<td><a href="../how-it-works/run.html#prepare">Prepare</a> checked the sidecar and its folder, and found <code>&lt;n&gt;</code> files to register.</td>
+</tr>
+<tr>
+<td><code>prepared: the sidecar was rejected</code></td>
+<td>Prepare rejected the batch, and the run goes on to publish the report (<a href="checks.html">What rejects a batch</a>).</td>
+</tr>
+<tr>
+<td><code>publishing the report</code></td>
+<td><a href="../how-it-works/run.html#finalize">Finalize</a> is publishing the batch's <a href="../reference/glossary.html#report">report</a>.</td>
+</tr>
+<tr>
+<td><code>not run: another run of this batch folder is running</code></td>
+<td>Another run of the same batch holds its <a href="../reference/glossary.html#lock">lock</a>, so this run does nothing, and ends <code>FAILED</code> (<a href="../how-it-works/run.html#two-submissions-at-once">Two submissions at once</a>).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result:</strong> the run is <code>COMPLETED</code>, with the outcome <a href="../reference/schemas.html#outcome.succeeded"><code>SUCCEEDED</code></a>, <a href="../reference/schemas.html#outcome.succeeded_with_findings"><code>SUCCEEDED_WITH_FINDINGS</code></a> or <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a>.
+The project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists get a message about the outcome each one is for (<a href="after-the-run.html#outcomes">Outcomes</a>).</p>
+<p><strong>Example:</strong> run <code>118</code>, read each second as the contributor, with the run's <code>taskId</code> and <code>runId</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>curl<span class="w"> </span>-s<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$SYNAPSE_AUTH_TOKEN</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>http://localhost:8080/services-repository-develop-SNAPSHOT/repo/v1/curation/task/1001/run/118<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-c<span class="w"> </span><span class="s1">'.run | {state, outcome, progress, message}'</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Time</th>
+<th>State</th>
+<th>Outcome</th>
+<th>Progress</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>07:00:34</td>
+<td><code>PENDING</code></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>07:00:35</td>
+<td><code>RUNNING</code></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>07:00:36</td>
+<td><code>RUNNING</code></td>
+<td></td>
+<td>10</td>
+<td><code>prepared: 3 files</code></td>
+</tr>
+<tr>
+<td>07:00:39</td>
+<td><code>RUNNING</code></td>
+<td></td>
+<td>90</td>
+<td><code>publishing the report</code></td>
+</tr>
+<tr>
+<td>07:00:41</td>
+<td><code>COMPLETED</code></td>
+<td><code>SUCCEEDED</code></td>
+<td>90</td>
+<td><code>publishing the report</code></td>
+</tr>
+</tbody>
+</table>
+<p>The run registered the three files in the project's <code>data</code> folder, at <code>data/example-source-local/local-08/</code> (<a href="find-your-files.html">Finding your files</a>).
+It published the report <code>intake-report example-source-local local-08</code>, which the contributor opened with the <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder's <code>download</code>, with one row per file:</p>
 <table>
 <thead>
 <tr>
 <th><a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a></th>
 <th><a href="../reference/schemas.html#reportrow.status"><code>status</code></a></th>
 <th><a href="../reference/schemas.html#reportrow.message"><code>message</code></a></th>
+<th><a href="../reference/schemas.html#reportrow.entityid"><code>entityId</code></a></th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><code>docs/README.txt</code></td>
+<td><a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a></td>
+<td><a href="after-the-run.html#registered-messages"><code>created</code></a></td>
+<td><code>syn9603190.1</code></td>
+</tr>
+<tr>
+<td><code>fhir/Patient.ndjson</code></td>
+<td><a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a></td>
+<td><a href="after-the-run.html#registered-messages"><code>created</code></a></td>
+<td><code>syn9603191.1</code></td>
+</tr>
+<tr>
 <td><code>registry/visits.csv</code></td>
 <td><a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a></td>
 <td><a href="after-the-run.html#registered-messages"><code>created</code></a></td>
+<td><code>syn9603192.1</code></td>
 </tr>
 </tbody>
 </table>
-<p>The run registered the file as a Synapse file at <code>example-source-dev/first-batch-01/registry/visits.csv</code> in the project (<a href="find-your-files.html#open-one-file">Finding your files</a>).</p>
+<p>The project's Upload Task names a <a href="../how-it-works/run.html#the-next-task">next task</a>, so the run's success also made Synapse create task <code>1137</code>, <code>qc:example-source-local:local-08</code>, whose run <code>119</code> completed <code>SUCCEEDED</code>.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="after-the-run.html">After the run</a>: each outcome, each report status and its fix, and when to send the batch again.</li>

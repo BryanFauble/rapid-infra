@@ -1,0 +1,1793 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="How RAPID intake registers data uploaded to S3 as files in Synapse">
+      
+      
+      
+        <link rel="canonical" href="https://sage-bionetworks-it.github.io/rapid-infra/develop/local.html">
+      
+      
+      
+      
+        <link rel="prev" href="./deploy.html">
+      
+      
+        <link rel="next" href="../reference/index.html">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Running the local stack - RAPID intake</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/synapse.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../index.html" title="RAPID intake" class="md-header__button md-logo" aria-label="RAPID intake" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            RAPID intake
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Running the local stack
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rapid-infra
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../index.html" class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contribute/index.html" class="md-tabs__link">
+          
+  
+  Contribute data
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../how-it-works/index.html" class="md-tabs__link">
+          
+  
+  How it works
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="./index.html" class="md-tabs__link">
+          
+  
+  Develop
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../reference/index.html" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../index.html" title="RAPID intake" class="md-nav__button md-logo" aria-label="RAPID intake" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    RAPID intake
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rapid-infra
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../contribute/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contribute data
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Contribute data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contribute/send-a-batch.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sending a batch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contribute/upload-with-other-tools.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Uploading with other tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contribute/after-the-run.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  After the run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contribute/find-your-files.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Finding your files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contribute/checks.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  What rejects a batch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../how-it-works/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How it works
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  How it works
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/run.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A run, step by step
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/access.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Storage and access
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/synapse.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  What Synapse gets
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/observability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Observability
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Develop
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Develop
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./add-a-provider.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Adding a provider
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./change-config.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Changing the configuration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./deploy.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="local.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What you need
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-with-one-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it with one command
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-up-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What <code>up</code> does
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-verify-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What <code>verify</code> does
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#take-it-down" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Take it down
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-local-synapse-and-the-executors-reach-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How the local Synapse and the executors reach each other
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-differs-from-aws" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it differs from AWS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../reference/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/schemas.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration and records
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/glossary.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Glossary
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What you need
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-with-one-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it with one command
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-up-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What <code>up</code> does
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-verify-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What <code>verify</code> does
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#take-it-down" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Take it down
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-local-synapse-and-the-executors-reach-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How the local Synapse and the executors reach each other
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-differs-from-aws" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How it differs from AWS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../index.html" class="md-path__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+      <li class="md-path__item">
+        <a href="./index.html" class="md-path__link">
+          
+  
+  <span class="md-ellipsis">
+    Develop
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="running-the-local-stack">Running the local stack<a class="headerlink" href="#running-the-local-stack" title="Permanent link">&para;</a></h1>
+<p>The <code>local</code> stack runs rapid-infra's executors on <a href="https://www.localstack.cloud/">LocalStack</a>, invoked by a Synapse that runs on your machine.
+A batch then goes through the real Invoke, Prepare, Sync and Finalize, and the QC run it chains to, with only AWS emulated.
+Nothing in it is real: the AWS account is LocalStack's <code>000000000000</code>, its keys are <code>test</code>, and the users are the local Synapse's.</p>
+<h2 id="what-you-need">What you need<a class="headerlink" href="#what-you-need" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A <a href="https://github.com/Sage-Bionetworks/Synapse-Repository-Services">Synapse-Repository-Services</a> checkout of a branch with the executor API, whose <code>./local/synapse</code> runs a local Synapse (its <code>local/README.md</code>).</li>
+<li>Docker, the <a href="https://www.pulumi.com/docs/iac/download-install/">Pulumi CLI</a> on your <code>PATH</code>, and <a href="https://docs.astral.sh/uv/">uv</a>.</li>
+<li>The program's environment, as for every stack: <code>uv venv --python 3.13 infra/.venv &amp;&amp; uv pip install --python infra/.venv -r requirements.txt pip</code>.</li>
+<li>A <code>python3</code> on your <code>PATH</code> with the tools' packages (<a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/requirements.txt"><code>tools/requirements.txt</code></a>), <code>pulumi</code>, and a <a href="https://github.com/Sage-Bionetworks/synapseformation">synapseformation</a> newer than 1.1.0, which honours <code>SYNAPSEFORMATION_ENDPOINT</code>. The <code>project</code> step refuses an older synapseformation, which would log in to production Synapse.</li>
+</ul>
+<h2 id="run-it-with-one-command">Run it with one command<a class="headerlink" href="#run-it-with-one-command" title="Permanent link">&para;</a></h2>
+<p>In the Synapse checkout, name this checkout:</p>
+<div class="highlight"><pre><span></span><code><span class="go">SYNAPSE_LOCAL_LAMBDA=1 SYNAPSE_LOCAL_RAPID=../rapid-infra ./local/synapse up</span>
+</code></pre></div>
+<p><code>SYNAPSE_LOCAL_LAMBDA=1</code> lets LocalStack run the functions, each in a container on the local Synapse's Docker network.
+<code>SYNAPSE_LOCAL_RAPID</code> makes <code>./local/synapse</code> run this checkout's <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py"><code>tools/local_stack.py</code></a> with its own commands:</p>
+<table>
+<thead>
+<tr>
+<th><code>./local/synapse</code></th>
+<th>Then runs, in this checkout</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up</code></td>
+<td><code>python3 tools/local_stack.py up</code>, once the local Synapse is seeded</td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td><code>python3 tools/local_stack.py verify</code>, after its own checks</td>
+</tr>
+<tr>
+<td><code>down</code></td>
+<td><code>python3 tools/local_stack.py down</code>, before it stops the local Synapse</td>
+</tr>
+</tbody>
+</table>
+<p>Each runs on the host, with <code>SYNAPSE_LOCAL_STATE</code> naming the local Synapse's <code>local/.state/users.json</code>, the users that its seed writes.
+Later commands keep the checkout until <code>down</code>.</p>
+<h2 id="what-up-does">What <code>up</code> does<a class="headerlink" href="#what-up-does" title="Permanent link">&para;</a></h2>
+<p><code>up</code> deploys the executors, registers them, sets up the provider's project and saves its Upload Task.
+Each step sets LocalStack's keys, its endpoint and the local Pulumi state for itself, so none of it reaches AWS or your Pulumi login.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The OAuth clients and their secrets, the sidecar schema, the Pulumi state bucket and key, and the config</td>
+<td><code>python tools/local_stack.py setup</code></td>
+</tr>
+<tr>
+<td>The deploy</td>
+<td><code>cd infra &amp;&amp; pulumi stack select --create local &amp;&amp; pulumi up --stack local</code>, with the shell below</td>
+</tr>
+<tr>
+<td>The registrations</td>
+<td><code>python tools/local_stack.py register</code></td>
+</tr>
+<tr>
+<td>The project</td>
+<td><code>python tools/local_stack.py project</code></td>
+</tr>
+<tr>
+<td>The Upload Task</td>
+<td><code>SYNAPSE_AUTH_TOKEN=&lt;the data manager's token&gt; python tools/data_manager.py --env local --bucket rapid-local-provider upload-task</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result:</strong> on LocalStack, the functions, their two front doors as function URLs, the intake state machine, the buckets, the key, the queue and the alarms (<a href="add-a-provider.html#what-the-deploy-makes">What the deploy makes</a>).
+In the local Synapse, both executors are registered, and the provider's project has its folders, its storage locations on <code>rapid-local-provider</code> and its Upload Task (<a href="add-a-provider.html#what-connects-the-provider-to-synapse">What connects the provider to Synapse</a>).
+The users' tokens and the clients' secrets are in <code>.local/state.json</code> (mode 0600), never in a config file.
+Run again, <code>up</code> changes nothing.</p>
+<p><strong>Example:</strong> <code>up</code> on a stack that is up already, on 2026-12-13.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>python<span class="w"> </span>tools/local_stack.py<span class="w"> </span>up
+<span class="go">...</span>
+<span class="go">Resources:</span>
+<span class="go">    95 unchanged</span>
+<span class="go">registered rapid-intake</span>
+<span class="go">registered cirro-qc-stub</span>
+<span class="go">...</span>
+<span class="go">Resources:</span>
+<span class="go">    14 unchanged</span>
+<span class="go">project syn9602620, folders {'data': 'syn9602624', 'submissions': 'syn9602622', 'reports': 'syn9602623', 'sts': 'syn9602621'}: {'same': 14}</span>
+<span class="go">Upload Task 1001</span>
+</code></pre></div>
+<p>To run <code>pulumi</code> yourself, point the shell at LocalStack and the local state, as <code>local_stack.py</code> does:</p>
+<div class="highlight"><pre><span></span><code><span class="go">export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566</span>
+<span class="go">export PULUMI_BACKEND_URL='s3://rapid-local-pulumi-state-000000000000/aws?region=us-east-1&amp;use_path_style=true'</span>
+<span class="go">export PULUMI_CONFIG_PASSPHRASE=</span>
+</code></pre></div>
+<p>The passphrase is empty because <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/Pulumi.local.yaml"><code>infra/Pulumi.local.yaml</code></a> holds no secret.</p>
+<h2 id="what-verify-does">What <code>verify</code> does<a class="headerlink" href="#what-verify-does" title="Permanent link">&para;</a></h2>
+<p><code>verify</code> writes <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/make_fixtures.py"><code>tools/make_fixtures.py</code></a>'s <code>good</code> batch with a new batch ID, uploads and submits it as the contributor with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>, and follows the run as the contributor, then the QC run it chains to, until each completes. Between the two, it reads the batch's report and lists its files, as the contributor too.</p>
+<p><strong>Result:</strong> the last line starts with <code>OK</code>, and the command exits 0.
+Each file is in the <code>data</code> folder at its S3 key, with its annotations and provenance, and the report is in <code>intake-reports</code>.
+<a href="../contribute/send-a-batch.html">Sending a batch</a> shows the same steps one by one, on this stack.</p>
+<p><strong>Example:</strong></p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>python<span class="w"> </span>tools/local_stack.py<span class="w"> </span>verify
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/verify-20261213-065759/docs/README.txt</span>
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/verify-20261213-065759/fhir/Patient.ndjson</span>
+<span class="go">uploaded s3://rapid-local-provider/example-source-local/verify-20261213-065759/registry/visits.csv</span>
+<span class="go">submitted _sidecar.json: {"runId": 114, "taskId": 1001, ..., "state": "PENDING", ..., "batchId": "verify-20261213-065759", ...}</span>
+<span class="go">run 114: PENDING</span>
+<span class="go">run 114: RUNNING</span>
+<span class="go">run 114: RUNNING prepared: 3 files</span>
+<span class="go">run 114: COMPLETED SUCCEEDED publishing the report</span>
+<span class="go">the report: 3 rows; the files: Patient.ndjson, README.txt, visits.csv</span>
+<span class="go">run 115: PENDING</span>
+<span class="go">run 115: COMPLETED SUCCEEDED checking synapse-run://samplesheet.csv of run 114 of task 1001</span>
+<span class="go">OK: batch verify-20261213-065759, run 114 SUCCEEDED, then QC task 1135's run 115 SUCCEEDED</span>
+</code></pre></div>
+<p>Then check that no token was left anywhere, with LocalStack's keys and endpoint in the shell (<a href="deploy.html#check-that-no-token-is-left">Check that no token is left</a>):</p>
+<div class="highlight"><pre><span></span><code><span class="go">AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566 \</span>
+<span class="go">  SYNAPSE_AUTH_TOKEN=&lt;the contributor's token&gt; python tools/check_no_token.py --env local</span>
+</code></pre></div>
+<p>The stack has no apply executor, so its state machine and log group count nothing.</p>
+<h2 id="take-it-down">Take it down<a class="headerlink" href="#take-it-down" title="Permanent link">&para;</a></h2>
+<p><code>python tools/local_stack.py down</code>, which <code>./local/synapse down</code> runs, empties the stack's buckets, destroys the stack, the project and the registrations, then clears <code>.local/</code>.</p>
+<h2 id="how-the-local-synapse-and-the-executors-reach-each-other">How the local Synapse and the executors reach each other<a class="headerlink" href="#how-the-local-synapse-and-the-executors-reach-each-other" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>To</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A function</td>
+<td>The local Synapse</td>
+<td><code>http://backend:8080/services-repository-develop-SNAPSHOT</code>, on its Docker network: <a href="../reference/schemas.html#awsconfig.synapse.api_url"><code>SYNAPSE.api_url</code></a></td>
+</tr>
+<tr>
+<td>The local Synapse</td>
+<td>A function URL</td>
+<td><code>http://localhost:8082/lambda-url/&lt;url-id&gt;/</code>, its front door's route to LocalStack's <code>&lt;url-id&gt;.lambda-url.us-east-1.localhost.localstack.cloud</code>. <code>register</code> registers each executor at this address.</td>
+</tr>
+<tr>
+<td>The host</td>
+<td>A function URL</td>
+<td><code>http://localhost:8080/lambda-url/&lt;url-id&gt;/</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The registrations.</strong> The local Synapse accepts an <code>http://localhost:&lt;port&gt;</code> executor endpoint, so <code>rapid-intake</code>'s <code>endpointUrl</code> and <code>cirro-qc-stub</code>'s <code>launchUrl</code> are its own addresses of the two function URLs.</li>
+<li><strong>The tokens.</strong> The front doors accept run tokens from <a href="../reference/schemas.html#awsconfig.synapse.endpoint"><code>SYNAPSE.endpoint</code></a>, not from the address they call.</li>
+<li><strong>The users.</strong> <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py"><code>tools/local_stack.py</code></a> reads the local Synapse's users from the <code>local/.state/users.json</code> that its seed writes. Set <code>SYNAPSE_LOCAL_STATE</code> to that file when you run <code>local_stack.py</code> yourself and your Synapse checkout is not a sibling of this one named <code>Synapse-Repository-Services</code>. Without the file, <code>setup</code> makes the users itself.</li>
+</ul>
+<h2 id="how-it-differs-from-aws">How it differs from AWS<a class="headerlink" href="#how-it-differs-from-aws" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>On AWS</th>
+<th>Locally</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The apply executor sets up the project</td>
+<td><code>local_stack.py project</code> does, with the same template</td>
+<td>The apply executor is an image, and LocalStack's free edition has no ECR, so the local config registers no <code>rapid-infra-apply</code> client.</td>
+</tr>
+<tr>
+<td>The functions call Synapse at <a href="../reference/schemas.html#awsconfig.synapse.endpoint"><code>SYNAPSE.endpoint</code></a></td>
+<td>They call <a href="../reference/schemas.html#awsconfig.synapse.api_url"><code>SYNAPSE.api_url</code></a>, its Docker network address, and still accept only the tokens of the Synapse stack at <code>endpoint</code></td>
+<td><a href="#how-the-local-synapse-and-the-executors-reach-each-other">How the local Synapse and the executors reach each other</a></td>
+</tr>
+<tr>
+<td>The functions are <code>arm64</code></td>
+<td><code>x86_64</code> (<code>rapid:architecture</code>)</td>
+<td>On an x86_64 host LocalStack emulates <code>arm64</code>, and the functions then start too slowly for it</td>
+</tr>
+<tr>
+<td>Sync indexes <a href="../reference/schemas.html#sync.files_per_batch"><code>files_per_batch</code></a> files per invocation</td>
+<td>One</td>
+<td>LocalStack runs a Distributed Map's <code>ItemSelector</code>, not its <code>ItemBatcher</code></td>
+</tr>
+<tr>
+<td>The Map writes its results to the results bucket, for Finalize</td>
+<td>They stay in the state (<code>rapid:localstack</code>)</td>
+<td>LocalStack 4.14 writes a <code>ResultWriter</code>'s manifest but none of its results</td>
+</tr>
+<tr>
+<td>The alarms are tagged</td>
+<td>They are not (<code>rapid:localstack</code>)</td>
+<td>LocalStack 4.14 answers 500 to <code>DescribeAlarms</code> for a tagged alarm in the protocol the AWS provider uses</td>
+</tr>
+</tbody>
+</table>
+<p><code>rapid:architecture</code> and <code>rapid:localstack</code> are settings of the local stack in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/Pulumi.local.yaml"><code>infra/Pulumi.local.yaml</code></a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="./deploy.html" class="md-footer__link md-footer__link--prev" aria-label="Previous: Deploying">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Deploying
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../reference/index.html" class="md-footer__link md-footer__link--next" aria-label="Next: Reference">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Reference
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["navigation.tabs","navigation.sections","navigation.indexes","navigation.path","navigation.footer","navigation.top","toc.follow","search.suggest","search.highlight","content.code.copy"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

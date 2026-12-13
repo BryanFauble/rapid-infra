@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -918,6 +920,8 @@
       
         
       
+        
+      
     
     
     
@@ -1040,6 +1044,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1344,7 +1375,9 @@
 
 
 <h1 id="finding-your-files">Finding your files<a class="headerlink" href="#finding-your-files" title="Permanent link">&para;</a></h1>
-<p>Each registered file is a Synapse file in your bucket's project, at the same path as its key in the bucket. The Synapse file points at the object in the bucket, and nothing is copied. Opening anything in the project needs <a href="../reference/schemas.html#acl.view"><code>view</code></a> on it, and downloading a file's content needs <a href="../reference/schemas.html#acl.download"><code>download</code></a> or a higher level, in the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>.</p>
+<p>Each registered file is a Synapse file in your project's <code>data</code> folder, at the same path as its key in the bucket.
+The Synapse file points at the object in the bucket, and nothing is copied.
+Opening anything in the project needs <a href="../reference/schemas.html#acl.view"><code>view</code></a> on it, and downloading a file's content needs <a href="../reference/schemas.html#acl.download"><code>download</code></a> or a higher level, in the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a>.</p>
 <table>
 <thead>
 <tr>
@@ -1356,7 +1389,7 @@
 <tbody>
 <tr>
 <td>A registered file</td>
-<td>Its path in the bucket</td>
+<td>The <code>data</code> folder, then its key in the bucket</td>
 <td>Its file name</td>
 </tr>
 <tr>
@@ -1364,11 +1397,53 @@
 <td>The <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder</td>
 <td><a href="../reference/glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a></td>
 </tr>
+<tr>
+<td>The batch's sidecar</td>
+<td>The <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder, one version per submission</td>
+<td>The sidecar's file name</td>
+</tr>
 </tbody>
 </table>
 <h2 id="open-one-file">Open one file<a class="headerlink" href="#open-one-file" title="Permanent link">&para;</a></h2>
-<p>Open the folders of the file's path in the project: the bucket's <code>example-source-dev/batch-01/fhir/Patient.ndjson</code> is the project's <code>example-source-dev/batch-01/fhir/Patient.ndjson</code>. The file's annotations come from its sidecar entry and from the run. <a href="../reference/schemas.html#fileannotations">FileAnnotations</a> lists every key, and <a href="../how-it-works/synapse.html#annotations">Annotations</a> says where each one comes from.</p>
-<p><strong>Example:</strong> the worked example's <code>example-source-dev/first-batch-01/registry/visits.csv</code> (<a href="send-a-batch.html">Sending a batch</a>) has these annotations, among others:</p>
+<p>Open the <code>data</code> folder, then the folders of the file's key: the bucket's <code>example-source-local/local-08/registry/visits.csv</code> is the project's <code>data/example-source-local/local-08/registry/visits.csv</code>.
+The file's annotations come from its sidecar entry and from the run.
+<a href="../reference/schemas.html#fileannotations">FileAnnotations</a> lists every key, and <a href="../how-it-works/synapse.html#annotations">Annotations</a> says where each one comes from.</p>
+<p><strong>Example:</strong> the worked example's three files (<a href="send-a-batch.html">Sending a batch</a>), in the folder <code>data/example-source-local/local-08/</code> (<code>syn9603185</code>):</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Synapse file</th>
+<th><a href="../reference/schemas.html#fileannotations.rddcclass"><code>rddcClass</code></a></th>
+<th><a href="../reference/schemas.html#fileannotations.modality"><code>modality</code></a></th>
+<th><a href="../reference/schemas.html#fileannotations.recordcount"><code>recordCount</code></a></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docs/README.txt</code></td>
+<td><code>syn9603190</code></td>
+<td><code>DocumentationFile</code></td>
+<td><code>metadata</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>fhir/Patient.ndjson</code></td>
+<td><code>syn9603191</code></td>
+<td><code>FhirNdjsonFile</code></td>
+<td><code>clinical_fhir</code></td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>registry/visits.csv</code></td>
+<td><code>syn9603192</code></td>
+<td><code>TabularFile</code></td>
+<td><code>clinical_tabular</code></td>
+<td><code>3</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every one of them also has these annotations:</p>
 <table>
 <thead>
 <tr>
@@ -1378,33 +1453,36 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="../reference/schemas.html#fileannotations.rddcclass"><code>rddcClass</code></a></td>
-<td><code>TabularFile</code></td>
+<td><a href="../reference/schemas.html#fileannotations.sourceid"><code>sourceId</code></a></td>
+<td><code>example-source-local</code></td>
 </tr>
 <tr>
-<td><a href="../reference/schemas.html#fileannotations.modality"><code>modality</code></a></td>
-<td><code>clinical_tabular</code></td>
+<td><a href="../reference/schemas.html#fileannotations.batchid"><code>batchId</code></a></td>
+<td><code>local-08</code></td>
 </tr>
 <tr>
-<td><a href="../reference/schemas.html#fileannotations.recordcount"><code>recordCount</code></a></td>
-<td><code>3</code></td>
+<td><a href="../reference/schemas.html#fileannotations.contributorid"><code>contributorId</code></a></td>
+<td><code>example-contributor-local</code></td>
+</tr>
+<tr>
+<td><a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a></td>
+<td><code>3412394</code>, the contributor who submitted the sidecar</td>
+</tr>
+<tr>
+<td><a href="../reference/schemas.html#fileannotations.sidecarid"><code>sidecarId</code></a></td>
+<td><code>urn:uuid:ec5beab0-1028-4ad4-a901-0c9f5baf7675</code></td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#fileannotations.synthetic"><code>synthetic</code></a></td>
 <td><code>true</code></td>
 </tr>
-<tr>
-<td><a href="../reference/schemas.html#fileannotations.batchid"><code>batchId</code></a></td>
-<td><code>first-batch-01</code></td>
-</tr>
-<tr>
-<td><a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a></td>
-<td>your Synapse user ID</td>
-</tr>
 </tbody>
 </table>
+<p>Each file's current version is linked to the run's <a href="../reference/glossary.html#provenance-activity">provenance activity</a>, <code>intake example-source-local local-08</code>, which used the submitted sidecar, version 5 of <code>syn9602628</code> (<a href="../how-it-works/synapse.html#provenance">Provenance</a>).</p>
 <h2 id="see-a-whole-batch-in-one-table">See a whole batch in one table<a class="headerlink" href="#see-a-whole-batch-in-one-table" title="Permanent link">&para;</a></h2>
-<p>Open the batch's <a href="../reference/glossary.html#report">report</a>, <a href="../reference/glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a>, in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder. Opening it takes <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it. It has a row for each file of the batch, and a column for each annotation key that the files get from their sidecar entries (<a href="after-the-run.html#the-report">The report</a>).</p>
+<p>Open the batch's <a href="../reference/glossary.html#report">report</a>, <a href="../reference/glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a>, in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder.
+Opening it takes <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it.
+It has a row for each file of the batch, and a column for each annotation key that the files get from their sidecar entries (<a href="after-the-run.html#the-report">The report</a>).</p>
 
 
 

@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -846,6 +848,8 @@
       
         
       
+        
+      
     
     
     
@@ -971,6 +975,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1204,6 +1235,8 @@
       
         
       
+        
+      
     
     
     
@@ -1236,11 +1269,12 @@
 
 
 <h1 id="develop">Develop<a class="headerlink" href="#develop" title="Permanent link">&para;</a></h1>
-<p>rapid-infra is an AWS CDK app in Python, configured by two YAML files per environment. Each change to them is a pull request:</p>
+<p>rapid-infra is a <a href="https://www.pulumi.com/docs/iac/">Pulumi</a> program in Python, configured by two YAML files per environment.
+Each change to them is a pull request:</p>
 <ol>
-<li>The pull request's checks test the config and synthesize the stacks.</li>
-<li>Merging it deploys the <a href="../reference/glossary.html#provider">provider buckets</a> and the intake pipeline.</li>
-<li>The <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/setup_synapse_projects.py">setup script</a> then configures each bucket's Synapse project.</li>
+<li>The pull request's checks load every environment's config and test the program with Pulumi's mocks.</li>
+<li>Merging it runs <a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/"><code>pulumi up</code></a> for the environment, which deploys the provider buckets and the executors.</li>
+<li><a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py"><code>tools/data_manager.py</code></a>, run as a bucket's data manager, applies the bucket's Synapse project and saves its Upload Task.</li>
 </ol>
 <table>
 <thead>
@@ -1251,20 +1285,25 @@
 </thead>
 <tbody>
 <tr>
-<td>give a new provider a bucket and a Synapse project</td>
+<td>give a new provider a bucket and a Synapse project, and see every resource and connection that makes</td>
 <td><a href="add-a-provider.html">Adding a provider</a></td>
 </tr>
 <tr>
-<td>change a setting of the CDK app or of a Synapse project</td>
+<td>change a setting of the stack or of a Synapse project</td>
 <td><a href="change-config.html">Changing the configuration</a></td>
 </tr>
 <tr>
-<td>take a change from a pull request to an environment, or deploy the sandbox</td>
+<td>take a change from a pull request to an environment, or prepare an account</td>
 <td><a href="deploy.html">Deploying</a></td>
+</tr>
+<tr>
+<td>run the executors on your machine, against a local Synapse</td>
+<td><a href="local.html">Running the local stack</a></td>
 </tr>
 </tbody>
 </table>
-<p><a href="../how-it-works/index.html">How it works</a> explains the mechanism behind each part. <a href="../reference/schemas.html">Configuration and records</a> lists every key.</p>
+<p><a href="../how-it-works/index.html">How it works</a> explains the mechanism behind each part.
+<a href="../reference/schemas.html">Configuration and records</a> lists every key.</p>
 
 
 

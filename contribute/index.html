@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -849,6 +851,8 @@
       
         
       
+        
+      
     
     
     
@@ -971,6 +975,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1297,7 +1328,8 @@
 
 
 <h1 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">&para;</a></h1>
-<p>A batch reaches Synapse only once your provider is set up and you have upload access. This page lists those preconditions, the values every batch takes from your provider's setup, and the rules that every batch follows.</p>
+<p>A batch reaches Synapse once your provider is set up and you can upload to its bucket and submit to its Upload Task.
+This page lists those preconditions, the values every batch takes from your provider's setup, and the rules that every batch follows.</p>
 <h2 id="preconditions">Preconditions<a class="headerlink" href="#preconditions" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1309,9 +1341,9 @@
 </thead>
 <tbody>
 <tr>
-<td>Your provider is set up: its bucket, and its Synapse project with the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder and the <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder</td>
-<td>A bucket entry and a project entry in config, merged and deployed, as <a href="../develop/add-a-provider.html">Adding a provider</a> describes</td>
-<td>The project opens in Synapse, with its <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> and <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folders.</td>
+<td>Your provider is set up: its bucket, and its Synapse project with the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a>, <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a>, <code>data</code> and <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folders and an <a href="../reference/glossary.html#upload-task">Upload Task</a></td>
+<td>A bucket entry and a project entry in config, deployed and applied, as <a href="../develop/add-a-provider.html">Adding a provider</a> describes</td>
+<td>The project opens in Synapse with those four folders.</td>
 </tr>
 <tr>
 <td>Upload access: <a href="../reference/schemas.html#acl.edit_delete"><code>edit_delete</code></a> on the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder</td>
@@ -1319,19 +1351,24 @@
 <td>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's sharing settings give you, or a team you are in, <strong>Can edit and delete</strong>.</td>
 </tr>
 <tr>
+<td>Submit access: you are the <a href="../reference/glossary.html#upload-task">Upload Task</a>'s assignee</td>
+<td>The project's <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a></td>
+<td>The Upload Task's assignee is you, or a team you are in. Synapse accepts a submission from no one else, and the <a href="../reference/glossary.html#submissions-folder"><code>submissions</code></a> folder's own sharing settings give the assignee READ, CREATE and UPDATE there.</td>
+</tr>
+<tr>
 <td>View access: <a href="../reference/schemas.html#acl.view"><code>view</code></a> on the project</td>
 <td>The project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a></td>
-<td>You can open the project. Upload access does not include view access (<a href="../how-it-works/access.html#uploading-and-reading-are-separate-grants">Uploading and reading are separate grants</a>).</td>
+<td>You can open the project, its runs and its files' names: Synapse shows a task's runs only to a principal that can read its project. Upload and submit access do not include view access (<a href="../how-it-works/access.html#uploading-submitting-and-reading-are-separate-grants">Uploading, submitting and reading are separate grants</a>).</td>
 </tr>
 <tr>
 <td>Report access: <a href="../reference/schemas.html#acl.download"><code>download</code></a> on the <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder</td>
-<td>The project's <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, or <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> at <a href="../reference/schemas.html#acl.download"><code>download</code></a></td>
+<td>The project's <a href="../reference/schemas.html#project.assignee"><code>assignee</code></a>, whom the folder's own sharing settings give <a href="../reference/schemas.html#acl.download"><code>download</code></a>; or <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>, or <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> at <a href="../reference/schemas.html#acl.download"><code>download</code></a></td>
 <td>You can open and download your batch's <a href="../reference/glossary.html#report">report</a>. View access shows only the report's name.</td>
 </tr>
 <tr>
 <td>Optionally, messages about your batches</td>
 <td>The project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists</td>
-<td>The project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> entry in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/&lt;env&gt;.yaml</code></a> lists you, or a team you are in, for the <a href="after-the-run.html#outcomes">outcomes</a> you want messages about. Without a message, the batch's <a href="../reference/glossary.html#report">report</a> holds a run's results.</td>
+<td>The project's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> entry in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/synapse"><code>config/synapse/&lt;env&gt;.yaml</code></a> lists you, or a team you are in, for the <a href="after-the-run.html#outcomes">outcomes</a> you want messages about. Without a message, the run and its <a href="../reference/glossary.html#report">report</a> hold its results.</td>
 </tr>
 <tr>
 <td>A Synapse <a href="../reference/glossary.html#personal-access-token">personal access token</a></td>
@@ -1341,12 +1378,14 @@
 <tr>
 <td>The tools: <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage">rddc-sidecar</a> at the <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/rddc_sidecar.py">commit this pipeline pins</a>, Python 3 with <a href="https://python-docs.synapse.org/en/stable/">synapseclient</a> and <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/index.html">boto3</a>, and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
 <td><code>pip install synapseclient boto3</code>, the <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage">rddc-sidecar README</a> at the pinned commit, and the one file <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a>, downloaded from GitHub into the folder where you run the commands on these pages</td>
-<td><code>rddc-sidecar --help</code> and <code>python contribute.py --help</code> both print their usage, and a sidecar that <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> writes has the <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>conformsTo</code></a> <code>https://w3id.org/rddc/sidecar/0.1.0</code>, the one version a run accepts.</td>
+<td><code>rddc-sidecar --help</code> and <code>python contribute.py --help</code> both print their usage.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="your-values">Your values<a class="headerlink" href="#your-values" title="Permanent link">&para;</a></h2>
-<p><a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> take four values from your provider's setup. The first three are in your bucket's entry in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/&lt;env&gt;.yaml</code></a>. The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's Synapse ID is on the folder's page in Synapse, and in the summary of each deploy's <a href="../develop/add-a-provider.html#5-merge"><code>synapse-setup</code></a> job. The examples on these pages use the dev example bucket's values:</p>
+<p><a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a> and <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> take these values from your provider's setup.
+The first three are in your bucket's entry in <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/tree/dev/config/aws"><code>config/aws/&lt;env&gt;.yaml</code></a>.
+The examples on these pages use the values of the <a href="../develop/local.html">local stack</a>, where the worked example ran.</p>
 <table>
 <thead>
 <tr>
@@ -1358,23 +1397,38 @@
 <tbody>
 <tr>
 <td>Bucket, the bucket's <a href="../reference/schemas.html#bucket.bucket_name"><code>bucket_name</code></a></td>
-<td><code>rapid-dev-provider-example</code></td>
+<td><code>rapid-local-provider</code></td>
 <td><a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--bucket</code></a> of <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a></td>
 </tr>
 <tr>
 <td><a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>sourceId</code></a>, the bucket's <a href="../reference/schemas.html#bucket.source_id"><code>source_id</code></a></td>
-<td><code>example-source-dev</code></td>
+<td><code>example-source-local</code></td>
 <td><a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--source-id</code></a> of <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a></td>
 </tr>
 <tr>
 <td><a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>contributorId</code></a>, the bucket's <a href="../reference/schemas.html#bucket.contributor_id"><code>contributor_id</code></a></td>
-<td><code>example-contributor-dev</code></td>
+<td><code>example-contributor-local</code></td>
 <td><a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>--contributor-id</code></a> of <a href="https://github.com/Sage-Bionetworks/rddc-sidecar#usage"><code>rddc-sidecar generate</code></a></td>
 </tr>
 <tr>
-<td>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's Synapse ID</td>
-<td><code>syn123</code></td>
-<td><a href="send-a-batch.html#upload-the-batch"><code>--sts-folder</code></a> of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
+<td>The <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder's Synapse ID, on the folder's page in Synapse</td>
+<td><code>syn9602621</code></td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch"><code>--sts-folder</code></a> of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
+</tr>
+<tr>
+<td>The <a href="../reference/glossary.html#upload-task">Upload Task</a>'s ID, the project's task whose <code>dataType</code> is <code>upload:&lt;sourceId&gt;</code></td>
+<td><code>1001</code></td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch"><code>--task</code></a> of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
+</tr>
+<tr>
+<td>The version of the attestation text you accept, the project's <a href="../reference/schemas.html#project.attestation_text_version"><code>attestation_text_version</code></a></td>
+<td><code>intake-attestation-v1</code></td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch"><code>--attest</code></a> of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
+</tr>
+<tr>
+<td>The Synapse stack, when it is not Synapse's production stack</td>
+<td><code>http://localhost:8080/services-repository-develop-SNAPSHOT</code></td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch"><code>--endpoint</code></a> of <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a></td>
 </tr>
 </tbody>
 </table>
@@ -1389,15 +1443,15 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> never read, replace or delete a data file. A sidecar can go up again, and a run rejects one whose bytes differ from the first one received.</td>
+<td><a href="../reference/glossary.html#upload-credentials">Upload credentials</a> never read, replace or delete an object in the bucket.</td>
 <td><a href="../how-it-works/access.html#what-the-bucket-allows-an-upload">What the bucket allows an upload</a></td>
 </tr>
 <tr>
-<td>The sidecar goes up last, since its arrival starts the run.</td>
-<td><a href="send-a-batch.html#upload-the-batch">Upload the batch</a></td>
+<td>The data files go to the bucket first. The sidecar goes last, to Synapse, and its submission starts the run.</td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch">Upload and submit the batch</a></td>
 </tr>
 <tr>
-<td>A received batch never changes, so a correction goes up as a new batch.</td>
+<td>An accepted batch never changes, so a correction goes up as a new batch.</td>
 <td><a href="after-the-run.html#send-a-corrected-batch">Send a corrected batch</a></td>
 </tr>
 <tr>
@@ -1405,18 +1459,18 @@
 <td><a href="send-a-batch.html#naming-rules">Naming rules</a></td>
 </tr>
 <tr>
-<td>Uploads go to S3, never through the Synapse website.</td>
-<td><a href="send-a-batch.html#upload-the-batch">Upload the batch</a></td>
+<td>Data files go to S3, never through the Synapse website.</td>
+<td><a href="send-a-batch.html#upload-and-submit-the-batch">Upload and submit the batch</a></td>
 </tr>
 <tr>
-<td>Sharing comes from config, so a change made in Synapse lasts only until the next deploy.</td>
+<td>Sharing comes from config, so a change made in Synapse lasts only until the next apply.</td>
 <td><a href="../how-it-works/access.html#sharing-matches-config">Sharing matches config</a></td>
 </tr>
 </tbody>
 </table>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <ol>
-<li><a href="send-a-batch.html">Sending a batch</a>: prepare the folder, draft and validate the sidecar, upload, and wait for the message.</li>
+<li><a href="send-a-batch.html">Sending a batch</a>: lay out the folder, draft and validate the sidecar, upload and submit, and watch the run.</li>
 <li><a href="after-the-run.html">After the run</a>: read the outcome and the report, fix each finding, and send the batch again.</li>
 <li><a href="find-your-files.html">Finding your files</a>: the registered files and their annotations.</li>
 </ol>

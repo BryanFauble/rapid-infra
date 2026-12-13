@@ -297,6 +297,8 @@
       
         
       
+        
+      
     
     
     
@@ -990,6 +992,8 @@
       
         
       
+        
+      
     
     
     
@@ -1112,6 +1116,33 @@
     
   
   Deploying
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/local.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Running the local stack
 
     
   </span>
@@ -1488,7 +1519,9 @@
 
 
 <h1 id="after-the-run">After the run<a class="headerlink" href="#after-the-run" title="Permanent link">&para;</a></h1>
-<p>Each run ends with one outcome. A run that reaches its last stage with its project found publishes the batch's <a href="../reference/glossary.html#report">report</a> and sends one message about the outcome. Start from the message, or from the report when no message came. This page says what each outcome and each report status means, how to fix each finding, and when to send the batch again.</p>
+<p>Each run ends <code>COMPLETED</code> in Synapse, with one outcome.
+A run that reaches its last stage publishes the batch's <a href="../reference/glossary.html#report">report</a>, sends one message about the outcome, and gives Synapse the report as the run's result.
+This page says what each outcome and each report status means, how to fix each finding, and when to send the batch again.</p>
 <h2 id="outcomes">Outcomes<a class="headerlink" href="#outcomes" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1503,22 +1536,22 @@
 <tbody>
 <tr>
 <td><a href="../reference/schemas.html#outcome.succeeded"><code>SUCCEEDED</code></a></td>
-<td>Every file is registered.</td>
+<td>Every file is registered. When the <a href="../reference/glossary.html#upload-task">Upload Task</a> names a <a href="../reference/schemas.html#project.next_task_template">next task</a>, Synapse then creates it for the batch and starts its run.</td>
 <td><code>RAPID intake: succeeded</code></td>
 <td><a href="../reference/schemas.html#notify.success"><code>notify.success</code></a></td>
 <td><a href="find-your-files.html">Finding your files</a></td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#outcome.succeeded_with_findings"><code>SUCCEEDED_WITH_FINDINGS</code></a></td>
-<td>The batch was rejected, or a report row has a <a href="../reference/glossary.html#finding">finding</a>: a file not registered, an <a href="../reference/schemas.html#filestatus.orphaned"><code>ORPHANED</code></a> file or an unknown uploader.</td>
+<td>The batch was rejected, or a report row has a <a href="../reference/glossary.html#finding">finding</a>: a file not registered, or an <a href="../reference/schemas.html#filestatus.orphaned"><code>ORPHANED</code></a> file.</td>
 <td><code>RAPID intake: succeeded with findings</code></td>
 <td><a href="../reference/schemas.html#notify.contributors"><code>notify.contributors</code></a>, <a href="../reference/schemas.html#notify.failure"><code>notify.failure</code></a> and <a href="../reference/schemas.html#notify.success"><code>notify.success</code></a></td>
 <td>Fix each row as <a href="#statuses">Statuses</a> says, then <a href="#send-the-batch-again">send the batch again</a>.</td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a></td>
-<td>A stage of the run failed, a file of a batch that was not rejected is <a href="../reference/schemas.html#filestatus.error"><code>ERROR</code></a>, or the report could not be published.</td>
-<td><code>RAPID intake: failed</code></td>
+<td>A stage of the run failed, a file of a batch that was not rejected is <a href="../reference/schemas.html#filestatus.error"><code>ERROR</code></a>, the report could not be published, or the run ended before its last stage.</td>
+<td><code>RAPID intake: failed</code>, when the run reached its last stage</td>
 <td><a href="../reference/schemas.html#notify.failure"><code>notify.failure</code></a></td>
 <td><a href="#a-failed-run">A failed run</a></td>
 </tr>
@@ -1526,38 +1559,15 @@
 </table>
 <ul>
 <li><strong>Synapse emails each message.</strong> A principal on more than one of the outcome's lists gets one copy, and every member of a listed team gets it. When the outcome's lists are empty, no message is sent.</li>
-<li><strong>The message's body</strong> has three lines: a notice, a link to the batch's report and the <a href="../reference/glossary.html#run-id">run ID</a>. It never names a path, a file or a finding.</li>
+<li><strong>The message's body</strong> has three lines: a notice of the outcome, a link to the batch's report and the <a href="../reference/glossary.html#run-id">run ID</a>. It never names a path, a file or a finding.</li>
+<li><strong>The run's result</strong> in Synapse is the report's CSV, so the run itself leads to the report.</li>
 </ul>
-<details class="example">
-<summary>The three message bodies</summary>
-<div class="tabbed-set tabbed-alternate" data-tabs="1:3"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><input id="__tabbed_1_3" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">succeeded</label><label for="__tabbed_1_2">succeeded with findings</label><label for="__tabbed_1_3">failed</label></div>
-<div class="tabbed-content">
-<div class="tabbed-block">
-<div class="highlight"><pre><span></span><code>A RAPID intake run registered every file of its batch.
-https://www.synapse.org/Synapse:syn123
-Run ID: &lt;run ID&gt;
-</code></pre></div>
-</div>
-<div class="tabbed-block">
-<div class="highlight"><pre><span></span><code>A RAPID intake run has findings for its batch: its report says what they are. Upload a missing file and then the same sidecar again, or the corrected batch with a new batchId, to run intake again.
-https://www.synapse.org/Synapse:syn123
-Run ID: &lt;run ID&gt;
-</code></pre></div>
-</div>
-<div class="tabbed-block">
-<div class="highlight"><pre><span></span><code>A RAPID intake run failed: once the cause is fixed, upload the same sidecar again to resume it.
-https://www.synapse.org/Synapse:syn123
-Run ID: &lt;run ID&gt;
-</code></pre></div>
-</div>
-</div>
-</div>
-</details>
 <h2 id="the-report">The report<a class="headerlink" href="#the-report" title="Permanent link">&para;</a></h2>
-<p>Each batch has one report: a Synapse <a href="../reference/glossary.html#recordset">RecordSet</a>, a versioned table, named <a href="../reference/glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a>, in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder. Opening it needs <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it, from the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or its <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>.</p>
+<p>Each batch has one report: a Synapse <a href="../reference/glossary.html#recordset">RecordSet</a>, a versioned table, named <a href="../reference/glossary.html#report"><code>intake-report &lt;sourceId&gt; &lt;batchId&gt;</code></a>, in the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder.
+Opening it needs <a href="../reference/schemas.html#acl.download"><code>download</code></a> on it, from the project's <a href="../reference/schemas.html#project.project_acl"><code>project_acl</code></a> or its <a href="../reference/schemas.html#project.report_acl"><code>report_acl</code></a>.</p>
 <ol>
-<li>Open the report from the message's link, or from the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder.</li>
-<li>Read the sidecar's own row first, if the report has one. Its <a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a> is the sidecar's name, and its <a href="../reference/schemas.html#reportrow.message"><code>message</code></a> lists every issue that rejected the batch, or says why the uploader is unknown.</li>
+<li>Open the report from the message's link, the run's result, or the project's <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder.</li>
+<li>Read the sidecar's own row first, if the report has one. Its <a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a> is the sidecar's name, and its <a href="../reference/schemas.html#reportrow.message"><code>message</code></a> lists every issue that rejected the batch.</li>
 <li>Find the rows whose <a href="../reference/schemas.html#reportrow.status"><code>status</code></a> is not <a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a>. Each row's <a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a> is its file's path inside the batch's folder.</li>
 <li>Read each of those rows' <a href="../reference/schemas.html#reportrow.message"><code>message</code></a>, which lists every finding of the file. The row's <a href="../reference/schemas.html#reportrow.status"><code>status</code></a> names the file's first finding.</li>
 <li>Fix each row as <a href="#statuses">Statuses</a> says.</li>
@@ -1572,11 +1582,11 @@ Run ID: &lt;run ID&gt;
 <tbody>
 <tr>
 <td>Rows</td>
-<td>One for each file in the sidecar, in the bucket's batch folder, or under the batch's folder in Synapse. The sidecar gets a row too when the batch is rejected or its uploader is unknown.</td>
+<td>One for each file in the sidecar, in the bucket's batch folder, or under the batch's folder in Synapse. The sidecar gets a row too when the batch is rejected.</td>
 </tr>
 <tr>
 <td>Columns</td>
-<td><a href="../reference/schemas.html#reportrow.batchid"><code>batchId</code></a>, <a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a>, <a href="../reference/schemas.html#reportrow.status"><code>status</code></a>, <a href="../reference/schemas.html#reportrow.expectedsize"><code>expectedSize</code></a>, <a href="../reference/schemas.html#reportrow.observedsize"><code>observedSize</code></a>, <a href="../reference/schemas.html#reportrow.expectedmd5"><code>expectedMd5</code></a>, <a href="../reference/schemas.html#reportrow.checksumverification"><code>checksumVerification</code></a>, <a href="../reference/schemas.html#reportrow.missingmetadata"><code>missingMetadata</code></a>, <a href="../reference/schemas.html#reportrow.s3versionid"><code>s3VersionId</code></a>, <a href="../reference/schemas.html#reportrow.filehandleid"><code>fileHandleId</code></a>, <a href="../reference/schemas.html#reportrow.entityid"><code>entityId</code></a> and <a href="../reference/schemas.html#reportrow.message"><code>message</code></a>, in that order, then one column per annotation key, sorted. <a href="../reference/schemas.html#reportrow">ReportRow</a> describes each one.</td>
+<td><a href="../reference/schemas.html#reportrow.batchid"><code>batchId</code></a>, <a href="../reference/schemas.html#reportrow.relativepath"><code>relativePath</code></a>, <a href="../reference/schemas.html#reportrow.status"><code>status</code></a>, <a href="../reference/schemas.html#reportrow.expectedsize"><code>expectedSize</code></a>, <a href="../reference/schemas.html#reportrow.observedsize"><code>observedSize</code></a>, <a href="../reference/schemas.html#reportrow.expectedmd5"><code>expectedMd5</code></a>, <a href="../reference/schemas.html#reportrow.checksumverification"><code>checksumVerification</code></a>, <a href="../reference/schemas.html#reportrow.s3versionid"><code>s3VersionId</code></a>, <a href="../reference/schemas.html#reportrow.filehandleid"><code>fileHandleId</code></a>, <a href="../reference/schemas.html#reportrow.entityid"><code>entityId</code></a> and <a href="../reference/schemas.html#reportrow.message"><code>message</code></a>, in that order, then one column per annotation key, sorted. <a href="../reference/schemas.html#reportrow">ReportRow</a> describes each one.</td>
 </tr>
 <tr>
 <td><a href="../reference/schemas.html#reportrow.checksumverification"><code>checksumVerification</code></a></td>
@@ -1588,7 +1598,7 @@ Run ID: &lt;run ID&gt;
 </tr>
 <tr>
 <td>A rejected batch's report</td>
-<td>Named after its folder instead of its <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>: <code>_</code> followed by the folder's path, with each <code>/</code>, and each character that a Synapse name does not allow, as <code>_</code>. An example is <code>intake-report example-source-dev _example-source-dev_batch-01</code>. A rejected sidecar therefore never writes over the report of a batch that was received.</td>
+<td>Named after its folder instead of its <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>: <code>_</code> followed by the folder's path, with each <code>/</code>, and each character that a Synapse name does not allow, as <code>_</code>. An example is <code>intake-report example-source-local _example-source-local_batch-01</code>. A rejected sidecar therefore never writes over the report of a batch that was accepted.</td>
 </tr>
 <tr>
 <td>Cells</td>
@@ -1596,6 +1606,15 @@ Run ID: &lt;run ID&gt;
 </tr>
 </tbody>
 </table>
+<details class="example">
+<summary>The worked example's report, as CSV</summary>
+<p>The report of batch <code>local-08</code> (<a href="send-a-batch.html#watch-the-run">Sending a batch</a>): three rows, each <a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a> and <a href="#registered-messages"><code>created</code></a>.</p>
+<div class="highlight"><pre><span></span><code>batchId,relativePath,status,expectedSize,observedSize,expectedMd5,checksumVerification,s3VersionId,fileHandleId,entityId,message,conformsTo,containsBiometricIdentifiers,containsDates,containsFreeText,containsSubStateGeography,directIdentifiersRemoved,fileSetId,modality,rddcClass,rddcFileId,recordCount,resourceType,synthetic
+local-08,docs/README.txt,REGISTERED,58,58,e99e07df9b9b0d9361fb1770dc28d388,UNVERIFIED,AaJuFNYZc7b.5ykZy9NQstWLgDMxAiy6,536,syn9603190.1,created,,false,true,false,false,true,,metadata,DocumentationFile,urn:uuid:9fe0217c-6114-58c1-be51-d4468a442317,,,true
+local-08,fhir/Patient.ndjson,REGISTERED,1200,1200,7ae471066dddc16a2c97c5cba9dfdfcd,UNVERIFIED,AaJuFNYahrsfCkI7PbSXN0Zxwa9Mds00,537,syn9603191.1,created,http://hl7.org/fhir/R4,true,true,true,true,true,fhir_bulk_export,clinical_fhir,FhirNdjsonFile,urn:uuid:de6d033d-ce7a-5190-b743-59ea8d4519ea,30,Patient,true
+local-08,registry/visits.csv,REGISTERED,73,73,ef7767222e015e347d2dcdcaed7dba8a,UNVERIFIED,AaJuFNYb9v7acLmDJiQ_bokCBmJggk6u,538,syn9603192.1,created,,true,true,true,true,true,,clinical_tabular,TabularFile,urn:uuid:140528e0-879c-55b8-beb4-4407fdb39f68,3,,true
+</code></pre></div>
+</details>
 <h2 id="statuses">Statuses<a class="headerlink" href="#statuses" title="Permanent link">&para;</a></h2>
 <p>A row's <a href="../reference/schemas.html#reportrow.status"><code>status</code></a> is its file's first finding, and its <a href="../reference/schemas.html#reportrow.message"><code>message</code></a> lists all of them.</p>
 <table>
@@ -1633,16 +1652,10 @@ Run ID: &lt;run ID&gt;
 <td>See <a href="#a-failed-run">A failed run</a>.</td>
 </tr>
 <tr>
-<td><a id="fix-uploader"></a><a href="../reference/schemas.html#filestatus.metadata_missing"><code>METADATA_MISSING</code></a>, on the sidecar's row</td>
-<td><code>`submittedBy` is unknown: the sidecar was not uploaded with Synapse STS credentials</code>, or <code>…: CloudTrail's record of the upload did not arrive in time</code></td>
-<td>The files are registered without <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a>.</td>
-<td>Upload the same sidecar again with <a href="../reference/glossary.html#upload-credentials">upload credentials</a> from the <a href="../reference/glossary.html#sts-folder"><code>sts</code></a> folder, through <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> or <a href="upload-with-other-tools.html">another tool</a>. The next run gives each file that has no <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> its uploader.</td>
-</tr>
-<tr>
 <td><a id="fix-missing"></a><a href="../reference/schemas.html#filestatus.missing"><code>MISSING</code></a></td>
 <td><code>not in S3</code></td>
-<td>The sidecar lists the file, and the bucket's folder did not hold it when the sidecar arrived, such as a file still uploading.</td>
-<td>Upload the file. Once <a href="#send-the-batch-again">the earlier run has ended</a>, upload the same sidecar again, unchanged and under the same name. Running <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> on the same local folder does both. To leave the file out instead, send a <a href="#send-a-corrected-batch">corrected batch</a> without its entry.</td>
+<td>The sidecar lists the file, and the bucket's folder did not hold it when the run started, such as a file still uploading.</td>
+<td>Upload the file. Once <a href="#send-the-batch-again">the earlier run has completed</a>, submit the same sidecar again, unchanged. Running <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> on the same local folder does both. To leave the file out instead, send a <a href="#send-a-corrected-batch">corrected batch</a> without its entry.</td>
 </tr>
 <tr>
 <td><a id="fix-unexpected"></a><a href="../reference/schemas.html#filestatus.unexpected"><code>UNEXPECTED</code></a></td>
@@ -1672,7 +1685,8 @@ Run ID: &lt;run ID&gt;
 </table>
 <p>A missing or malformed <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>md5</code></a>, and a <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#fileobject-abstract"><code>contentSize</code></a> that is not written <code>&lt;n&gt; B</code>, also break the sidecar schema, so they reject the batch as well (<a href="checks.html#the-rddc-validator">The RDDC validator</a>).</p>
 <h3 id="registered-messages">Registered messages<a class="headerlink" href="#registered-messages" title="Permanent link">&para;</a></h3>
-<p>A <a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a> row's <a href="../reference/schemas.html#reportrow.message"><code>message</code></a> says what the run did to the file's Synapse file. Each run compares the file with its Synapse file as it is, and writes only what differs.</p>
+<p>A <a href="../reference/schemas.html#filestatus.registered"><code>REGISTERED</code></a> row's <a href="../reference/schemas.html#reportrow.message"><code>message</code></a> says what the run did to the file's Synapse file.
+Each run compares the file with its Synapse file as it is, and writes only what differs.</p>
 <table>
 <thead>
 <tr>
@@ -1715,18 +1729,18 @@ Run ID: &lt;run ID&gt;
 </tbody>
 </table>
 <h2 id="a-failed-run">A failed run<a class="headerlink" href="#a-failed-run" title="Permanent link">&para;</a></h2>
-<p>The subject <code>RAPID intake: failed</code> means a stage of the run failed, or a file could not be registered.</p>
+<p>The outcome <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a> means a stage of the run failed, a file could not be registered, or the run ended before its last stage.</p>
 <ul>
 <li><strong>What stays.</strong> Files the run registered stay registered, and the report says which.</li>
-<li><strong>The cause.</strong> A file's row says <code>indexing failed (&lt;error type&gt;)</code>, the only cause a report shows. A file the run never reached says <code>not processed</code>.</li>
-<li><strong>Next.</strong> Upload the same sidecar again, which is always safe. The new run registers what the failed run did not, and leaves the rest <a href="#registered-messages"><code>unchanged</code></a>. A run that fails the same way again has a cause that is not fixed yet.</li>
+<li><strong>The cause.</strong> A file's row says <code>indexing failed (&lt;error type&gt;)</code>, the only cause a report shows. A file the run never reached says <code>not processed</code>. A run that ended before its last stage has no report version of its own (<a href="#no-message-arrived">No message arrived</a>).</li>
+<li><strong>Next.</strong> Submit the same sidecar again, which is always safe. The new run registers what the failed run did not, and leaves the rest <a href="#registered-messages"><code>unchanged</code></a>. Each failed run's message goes to the project's <a href="../reference/schemas.html#notify.failure"><code>notify.failure</code></a> list.</li>
 </ul>
 <h2 id="no-message-arrived">No message arrived<a class="headerlink" href="#no-message-arrived" title="Permanent link">&para;</a></h2>
-<p><a id="when-no-message-is-sent"></a></p>
 <table>
 <thead>
 <tr>
 <th>Cause</th>
+<th>The run</th>
 <th>The report</th>
 <th>Next</th>
 </tr>
@@ -1734,61 +1748,72 @@ Run ID: &lt;run ID&gt;
 <tbody>
 <tr>
 <td>You are on none of the outcome's <a href="../reference/schemas.html#project.notify"><code>notify</code></a> lists. <a href="../reference/schemas.html#notify.contributors"><code>notify.contributors</code></a> gets a message only about a batch with findings.</td>
+<td><code>COMPLETED</code>, with its outcome</td>
 <td>Has the run's rows.</td>
-<td>Open the report.</td>
+<td>Read the run's outcome, then the report.</td>
 </tr>
 <tr>
 <td>The outcome's lists are empty.</td>
+<td><code>COMPLETED</code>, with its outcome</td>
 <td>Has the run's rows.</td>
-<td>Open the report.</td>
-</tr>
-<tr>
-<td><strong>Busy.</strong> Another run of the batch was going when the sidecar arrived, so this run ended at once as <a href="../reference/glossary.html#batchbusy"><code>BatchBusy</code></a>.</td>
-<td>Has no version from this upload.</td>
-<td>Upload the same sidecar again once <a href="#send-the-batch-again">the earlier run has ended</a>.</td>
+<td>Read the run's outcome, then the report.</td>
 </tr>
 <tr>
 <td><strong>Still running.</strong> A larger batch takes longer.</td>
+<td><code>RUNNING</code></td>
 <td>Has no version from this run yet.</td>
 <td>Wait.</td>
 </tr>
 <tr>
+<td><strong>Busy.</strong> Another run of the batch was going when this run started, so this run ended at once as <a href="../reference/glossary.html#batchbusy"><code>BatchBusy</code></a>.</td>
+<td><code>COMPLETED</code> <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a>, with the message <code>not run: another run of this batch folder is running</code></td>
+<td>Has no version from this run.</td>
+<td>Submit the same sidecar again once <a href="#send-the-batch-again">the earlier run has completed</a>.</td>
+</tr>
+<tr>
 <td><strong>Stopped early.</strong> The run's first stage failed, or the run timed out or was stopped.</td>
+<td><code>COMPLETED</code> <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a></td>
 <td>Has no version from this run.</td>
-<td>Upload the same sidecar again.</td>
+<td>Submit the same sidecar again.</td>
 </tr>
 <tr>
-<td><strong>Synapse not ready.</strong> The run could not log in to Synapse, create its <a href="../reference/glossary.html#provenance-activity">provenance activity</a>, or find the bucket's project, the project's <a href="../reference/glossary.html#storage-location">storage location</a> on the bucket or its <a href="../reference/glossary.html#intake-reports-folder"><code>intake-reports</code></a> folder. A project that the bucket's <a href="../reference/glossary.html#service-account">service account</a> did not create is not used.</td>
+<td><strong>Synapse not ready.</strong> The run's first stage refused the run: its project, storage location or sidecar is not one that the run's data manager set up (<a href="../how-it-works/run.html#the-project-comes-from-the-upload-task">The project comes from the Upload Task</a>).</td>
+<td><code>COMPLETED</code> <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a></td>
 <td>Has no version from this run.</td>
-<td>Upload the same sidecar again once every <a href="index.html#preconditions">precondition</a> holds.</td>
+<td>Submit the same sidecar again once every <a href="index.html#preconditions">precondition</a> holds.</td>
 </tr>
 <tr>
-<td><strong>Publishing failed.</strong> Storing the report or sending the message failed, so the run is <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a>.</td>
+<td><strong>Publishing failed.</strong> Storing the report or sending the message failed.</td>
+<td><code>COMPLETED</code> <a href="../reference/schemas.html#outcome.failed"><code>FAILED</code></a></td>
 <td>May have the run's rows.</td>
 <td>See <a href="#a-failed-run">A failed run</a>.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="send-the-batch-again">Send the batch again<a class="headerlink" href="#send-the-batch-again" title="Permanent link">&para;</a></h2>
-<p>Each upload of the sidecar starts a new run, which compares the batch with Synapse as it is. Sending the same sidecar again is always safe: files already registered come back <a href="#registered-messages"><code>unchanged</code></a>, and a file that gets the <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> it lacked comes back <code>annotations updated</code>.</p>
+<p>Each submission of the sidecar starts a new run, which compares the batch with Synapse as it is.
+Submitting the same sidecar again is always safe: files already registered come back <a href="#registered-messages"><code>unchanged</code></a>.
+Running <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> again on the same local folder uploads any file still missing, then submits the same sidecar.</p>
 <ul>
-<li><strong>Wait for the earlier run to end.</strong> A run of the batch has ended once its message arrives, or at the latest <a href="../reference/schemas.html#sync.run_timeout_hours"><code>SYNC.run_timeout_hours</code></a> (24 by default) after its sidecar arrived. A sidecar uploaded while a run of the batch is going gets a <a href="../reference/glossary.html#batchbusy"><code>BatchBusy</code></a> run that does nothing (<a href="../how-it-works/run.html#two-uploads-at-once">Two uploads at once</a>).</li>
-<li><strong>Only the same bytes.</strong> A run rejects a sidecar whose bytes differ from the first one received in its folder, and <a href="../reference/glossary.html#upload-credentials">upload credentials</a> never replace or delete a data file (<a href="../how-it-works/run.html#a-received-batch-does-not-change">A received batch does not change</a>). A batch whose files or sidecar must change goes up as a <a href="#send-a-corrected-batch">corrected batch</a>.</li>
+<li><strong>Wait for the earlier run to complete.</strong> A run of the batch has ended once its state is <code>COMPLETED</code>, or at the latest <a href="../reference/schemas.html#sync.run_timeout_hours"><code>SYNC.run_timeout_hours</code></a> (24 by default) after it started. A sidecar submitted while a run of the batch is going gets a <a href="../reference/glossary.html#batchbusy"><code>BatchBusy</code></a> run that does nothing (<a href="../how-it-works/run.html#two-submissions-at-once">Two submissions at once</a>).</li>
+<li><strong>Only the same bytes.</strong> A run rejects a sidecar whose bytes differ from the one its folder's files were registered from, and <a href="../reference/glossary.html#upload-credentials">upload credentials</a> never replace or delete a data file (<a href="../how-it-works/run.html#an-accepted-batch-does-not-change">An accepted batch does not change</a>). A batch whose files or sidecar must change goes up as a <a href="#send-a-corrected-batch">corrected batch</a>.</li>
 <li><strong>Each run sends its own message</strong> about its outcome (<a href="../how-it-works/synapse.html#the-message">The message</a>).</li>
 <li><strong>Some things stay as the first run left them</strong>, such as each file's first <a href="../reference/schemas.html#fileannotations.submittedby"><code>submittedBy</code></a> (<a href="../how-it-works/run.html#what-a-second-run-leaves-alone">What a second run leaves alone</a>).</li>
 </ul>
 <h2 id="send-a-corrected-batch">Send a corrected batch<a class="headerlink" href="#send-a-corrected-batch" title="Permanent link">&para;</a></h2>
-<p>Any change to a received batch, even to one annotation, goes up as a new batch with a new <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>.</p>
+<p>Any change to an accepted batch, even to one annotation, goes up as a new batch with a new <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>.
+A rejected batch registered nothing, so its corrected sidecar keeps the <code>batchId</code> and is simply submitted again.</p>
 <ol>
 <li>Choose a new <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a>, which gives the batch a new folder, <code>&lt;sourceId&gt;/&lt;batchId&gt;/</code> (<a href="send-a-batch.html#1-choose-the-batch-id">Choose the batch ID</a>).</li>
 <li>Lay out every file of the batch in a local folder, the corrected files included.</li>
 <li>Draft, confirm and validate the corrected sidecar with the new <a href="https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar"><code>batchId</code></a> (<a href="send-a-batch.html#draft-the-sidecar">Draft the sidecar</a>).</li>
-<li>Upload the folder with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> (<a href="send-a-batch.html#upload-the-batch">Upload the batch</a>).</li>
+<li>Upload the folder and submit the sidecar with <a href="https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py"><code>contribute.py</code></a> (<a href="send-a-batch.html#upload-and-submit-the-batch">Upload and submit the batch</a>).</li>
 </ol>
-<p><strong>Result:</strong> the new batch gets its own report and its own Synapse files. The earlier batch and its Synapse files stay as they are.</p>
+<p><strong>Result:</strong> the new batch gets its own report and its own Synapse files.
+The earlier batch and its Synapse files stay as they are.</p>
 <div class="admonition note">
-<p class="admonition-title">A corrected sidecar in the old folder is rejected</p>
-<p>Under the same name, it differs from the sidecar first received there, so its row says <code>the sidecar differs from the one first received in this folder</code>, and the old batch's report stays as it is. Under another name, the old sidecar is <a href="checks.html#the-sidecar-and-its-folder">another sidecar in its folder</a>.</p>
+<p class="admonition-title">A corrected sidecar for the old folder is rejected</p>
+<p>It differs from the sidecar that the folder's files were registered from, so its row says <code>the sidecar differs from the one first accepted for this folder</code>, and the old batch's report stays as it is.</p>
 </div>
 
 
