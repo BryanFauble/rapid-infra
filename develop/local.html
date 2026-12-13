@@ -1600,7 +1600,7 @@ Each file is in the <code>data</code> folder at its S3 key, with its annotations
 <span class="go">OK: batch verify-20261213-065759, run 114 SUCCEEDED, then QC task 1135's run 115 SUCCEEDED</span>
 </code></pre></div>
 <p>Then check that no token was left anywhere, with LocalStack's keys and endpoint in the shell (<a href="deploy.html#check-that-no-token-is-left">Check that no token is left</a>):</p>
-<div class="highlight"><pre><span></span><code><span class="go">AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566 \</span>
+<div class="highlight"><pre><span></span><code><span class="go">AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 AWS_ENDPOINT_URL=http://localhost:4566 \</span>
 <span class="go">  SYNAPSE_AUTH_TOKEN=&lt;the contributor's token&gt; python tools/check_no_token.py --env local</span>
 </code></pre></div>
 <p>The stack has no apply executor, so its state machine and log group count nothing.</p>
