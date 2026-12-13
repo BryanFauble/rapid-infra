@@ -6,7 +6,8 @@ The execution's name is the run's [run ID](../reference/glossary.md#run-id), and
 
 ## What starts a run
 
-1. **The submission.** [`contribute.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py) submits the sidecar to the Upload Task, after every data file is in the bucket. Synapse stores the sidecar as a new version of a file in the project's [`submissions`](../reference/glossary.md#submissions-folder) folder, and creates a run.
+1. **The submission.** [`contribute.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py) submits the sidecar to the Upload Task, after every data file is in the bucket, as a Synapse asynchronous job.
+   Synapse validates the whole sidecar against the task's schema, stores it as a new version of a file in the project's [`submissions`](../reference/glossary.md#submissions-folder) folder, and creates a run.
 2. **The invocation.** Synapse invokes the executor for the run, at its [Invoke](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py) function's URL, and the executor acts for the data manager on that run only. Synapse's [curation task API](https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.CurationTaskController) documents the run.
 3. **The run's tokens.** Invoke keeps the run's tokens in a Secrets Manager secret of that run alone, under the stack's token key.
 4. **The execution.** Invoke starts the state machine with the run's IDs and the secret's name, never a token, so no token is in the execution's history, its events or an alarm email.

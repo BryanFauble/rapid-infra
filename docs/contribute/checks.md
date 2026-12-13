@@ -18,9 +18,11 @@ Fix each issue as its row below says, then send a [corrected batch](after-the-ru
 | from anyone but the [Upload Task](../reference/glossary.md#upload-task)'s assignee, or a member of the assignee team | Submit as the task's [`assignee`](../reference/schemas.md#project.assignee). |
 | without an accepted attestation text version | Pass the project's [`attestation_text_version`](../reference/schemas.md#project.attestation_text_version) as [`--attest`](send-a-batch.md#upload-and-submit-the-batch). |
 | whose sidecar is larger than 1 GiB once decoded | Split the batch into batches whose sidecars are smaller. A sidecar of more than about 680 MiB, or listing more than about 2.3 million files, is too large for the run as well ([Limits](../how-it-works/index.md#limits)). |
-| whose sidecar does not match the project's [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), or has no string [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) | Validate the sidecar with [`rddc-sidecar validate`](https://github.com/Sage-Bionetworks/rddc-sidecar#usage), and fix every error. |
+| whose sidecar does not match the project's [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), or has no [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) of the letters, digits and `. _ : -` that RDDC allows | Synapse's error names the first invalid entry by its JSON pointer, such as `#/distribution/1`. Validate the sidecar with [`rddc-sidecar validate`](https://github.com/Sage-Bionetworks/rddc-sidecar#usage), and fix every error. |
+| whose [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) differs only in case from an earlier batch's, when the project has a [`next_task_template`](../reference/schemas.md#project.next_task_template) | Choose a `batchId` that differs from every earlier one in more than case. |
 
 Running [`contribute.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py) again after the fix skips the files already uploaded, and submits the sidecar.
+A `contribute.py` that stopped because Synapse was still checking the sidecar has submitted it: read its job as its error says, rather than run it again, which would start a second run.
 
 ## The sidecar and its folder
 

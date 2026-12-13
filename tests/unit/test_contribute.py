@@ -1,9 +1,12 @@
 import json
+import math
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from botocore.exceptions import ClientError
+from synapseclient.core.exceptions import SynapseHTTPError
 
 from tests.unit.fakes import client_error
 
@@ -66,26 +69,63 @@ class FakeS3:
 
 
 RUN = {"runId": 7, "taskId": 42, "state": "PENDING", "batchId": "batch1"}
+JOB = "/curation/task/42/submission/async"
+SUBMISSION = "org.sagebionetworks.repo.model.curation.execution.TaskSubmissionRequest"
 
 
 class FakeSynapse:
-    """The logged-in client every Synapse call must be made with: each submission it POSTs."""
+    """
+    The logged-in client every Synapse call must be made with: each submission job it starts,
+    and each read of the job, which answers the job's status (Synapse's 202) while it is
+    processing, then its response, or raises its error. Calls take synapseclient's own headers.
+    """
 
     def __init__(self):
-        self.posts = []
+        self.posts, self.gets = [], []
+        self.processing, self.error = 1, None
 
     def restPOST(self, uri, body):
         self.posts.append((uri, json.loads(body)))
-        return RUN
+        return {"token": "job-1"}
+
+    def restGET(self, uri):
+        self.gets.append(uri)
+        if self.processing:
+            self.processing -= 1
+            return {"jobState": "PROCESSING", "jobId": "job-1"}
+        if self.error:
+            raise self.error
+        return {
+            "concreteType": "org.sagebionetworks.repo.model.curation.execution."
+            "TaskSubmissionResponse",
+            "run": RUN,
+        }
+
+
+class FakeClock:
+    """contribute's time: each sleep only adds to the seconds slept."""
+
+    def __init__(self):
+        self.slept = 0
+
+    def sleep(self, seconds):
+        self.slept += seconds
 
 
 SYN = FakeSynapse()
 
 
 @pytest.fixture
-def s3(monkeypatch):
+def clock(monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(contribute, "time", clock)
+    return clock
+
+
+@pytest.fixture
+def s3(monkeypatch, clock):
     s3, folders, submitted = FakeS3(), [], []
-    SYN.posts.clear()
+    SYN.__init__()
 
     class FakeFolder:
         def __init__(self, id):
@@ -138,14 +178,51 @@ def test_uploads_every_file_then_submits_the_sidecar_last_under_its_name(s3, bat
     # The sidecar goes to Synapse as a file handle, after every file, never to S3
     ((name, _, uploaded),) = s3.submitted
     assert (name, uploaded) == ("batch1_sidecar.json", files)
-    # Then the submission names it, with the contributor's attestation
+    # Then the submission job names it, with the contributor's attestation, and its run is the
+    # job's once it is done
     assert SYN.posts == [
         (
-            "/curation/task/42/submission",
-            {"sidecarFileHandleId": "fh1", "attestation": {"accepted": True, "textVersion": "v1"}},
+            f"{JOB}/start",
+            {
+                "concreteType": SUBMISSION,
+                "sidecarFileHandleId": "fh1",
+                "attestation": {"accepted": True, "textVersion": "v1"},
+            },
         )
     ]
+    assert SYN.gets == [f"{JOB}/get/job-1"] * 2
     assert run == RUN
+
+
+def test_a_failed_submission_job_raises_synapses_error_and_reports_no_run(s3, batch, capsys):
+    # Synapse answers a failed job's read with the job's error
+    SYN.error = SynapseHTTPError(
+        "400 Client Error: #/distribution/1: required key [contentUrl] not found",
+        response=SimpleNamespace(status_code=400),
+    )
+
+    with pytest.raises(SynapseHTTPError, match="#/distribution/1"):
+        # call under test
+        contribute.contribute(SYN, "syn123", 42, "v1", batch)
+
+    assert "submitted" not in capsys.readouterr().out
+
+
+def test_a_submission_still_running_after_its_timeout_names_its_job_and_says_not_to_submit_again(
+    s3, batch, clock, capsys
+):
+    SYN.processing = math.inf
+
+    with pytest.raises(TimeoutError) as raised:
+        # call under test
+        contribute.contribute(SYN, "syn123", 42, "v1", batch)
+
+    # An hour of polls, whatever each read takes
+    assert clock.slept == contribute.SUBMISSION_TIMEOUT
+    assert len(SYN.gets) == contribute.SUBMISSION_TIMEOUT // contribute.POLL_SECONDS
+    assert "do not submit again" in str(raised.value)
+    assert f"GET {JOB}/get/job-1" in str(raised.value)
+    assert "submitted" not in capsys.readouterr().out
 
 
 def test_leaves_out_what_the_rddc_generator_does_not_describe(s3, batch):

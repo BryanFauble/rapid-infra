@@ -106,6 +106,9 @@ Each executor that an environment runs has, in Synapse, an OAuth client with its
     | [`rapid-infra-apply`](../reference/glossary.md#executor) | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
     | [`cirro-qc-stub`](../reference/glossary.md#executor) | `launchUrl`: the stack output [`cirroStubUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
 
+6. Optionally, have ACT set each registration's `traceUrlTemplate` to the run's trace in CloudWatch, `https://<region>.console.aws.amazon.com/cloudwatch/home?region=<region>#xray:traces/{xrayTraceId}`, so that Synapse links each run to its trace ([One trace per run](../how-it-works/observability.md#one-trace-per-run)).
+   That the console opens a trace that X-Ray took in over OTLP at that address is still to be checked in a real account.
+
 The apply executor is an image, which the stack builds when `rapid-infra-apply` is in [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors).
 Its synapseformation is one commit, [`SYNAPSEFORMATION`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), which `pulumi up` builds into a wheel with `git` and `pip`.
 

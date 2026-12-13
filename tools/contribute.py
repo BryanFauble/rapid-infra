@@ -9,21 +9,25 @@ submit its sidecar to the project's Upload Task:
 (s3://<bucket>/<folder>/) is where the batch goes. Uploads every other file under ./my-batch to
 s3://<bucket>/<folder>/<relative path>, then the sidecar last: as a file handle in Synapse, which
 the submission to the Upload Task (42) names, with the contributor's acceptance of that version
-of the attestation text. Synapse checks the sidecar against the task's schema, stores it in the
-task's submissions folder, and starts the intake executor's run, which this prints. Needs edit
-and delete access to the STS folder (syn123) of that bucket's project, which Synapse requires for
-read-write STS credentials, and to be the task's assignee. Logs in with SYNAPSE_AUTH_TOKEN, else
-~/.synapseConfig.
+of the attestation text. The submission is an asynchronous job, which this waits for: Synapse
+checks the whole sidecar against the task's schema, naming the first invalid entry if any,
+stores it in the task's submissions folder, and starts the intake executor's run, which this
+prints. Needs edit and delete access to the STS folder (syn123) of that bucket's project, which
+Synapse requires for read-write STS credentials, and to be the task's assignee. Logs in with
+SYNAPSE_AUTH_TOKEN, else ~/.synapseConfig.
 
 Uploads never replace a file: each is created only where no object is (If-None-Match: *), as the
 bucket requires. Run again, the command skips the files already in the bucket and submits the
-same sidecar again: a new run, which resumes the batch.
+same sidecar again: a new run, which resumes the batch. A submission still running after
+SUBMISSION_TIMEOUT stops this with its job's token, and may yet start its run: read the job
+rather than submit again.
 """
 
 import argparse
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 import boto3
@@ -38,6 +42,10 @@ ACL = "bucket-owner-full-control"  # Synapse's STS credentials require it on eve
 PART_SIZE = 64 * 1024 * 1024  # a larger file goes up in parts of this size
 MAX_PARTS = 10_000  # S3's limit, which a very large file's parts grow to stay under
 ATTEMPTS = 3  # for a write that conflicts with another in flight (409)
+SUBMISSION = "org.sagebionetworks.repo.model.curation.execution.TaskSubmissionRequest"
+POLL_SECONDS = 2  # between reads of the submission job
+# Seconds of polling, an hour, in which Synapse validates a sidecar of up to 1 GiB
+SUBMISSION_TIMEOUT = 3600
 
 
 def contribute(syn, sts_folder_id: str, task_id: int, attestation: str, local_dir) -> dict:
@@ -111,17 +119,42 @@ def contribute(syn, sts_folder_id: str, task_id: int, attestation: str, local_di
             syn, str(sidecar), content_type="application/json", preview=False
         )
     )
-    run = syn.restPOST(
-        f"/curation/task/{task_id}/submission",
+    run = submit(syn, task_id, file_handle_id, attestation)
+    print(f"submitted {sidecar.name}: {json.dumps(run)}")
+    return run
+
+
+def submit(syn, task_id: int, file_handle_id: str, attestation: str) -> dict:
+    """
+    The run that Synapse's submission job starts. A job that fails raises Synapse's error, which
+    names the first invalid entry of the sidecar; one still running after SUBMISSION_TIMEOUT
+    seconds of polling raises TimeoutError, naming the job's token.
+    """
+    path = f"/curation/task/{task_id}/submission/async"
+    job = syn.restPOST(
+        f"{path}/start",
         body=json.dumps(
             {
+                "concreteType": SUBMISSION,
                 "sidecarFileHandleId": file_handle_id,
                 "attestation": {"accepted": True, "textVersion": attestation},
             }
         ),
     )
-    print(f"submitted {sidecar.name}: {json.dumps(run)}")
-    return run
+    # Bounded by polls, not the clock: each read can take longer than POLL_SECONDS when
+    # synapseclient retries it
+    for _ in range(SUBMISSION_TIMEOUT // POLL_SECONDS):
+        # Synapse answers 202 with the job's status while it runs, and its error once it fails
+        result = syn.restGET(f"{path}/get/{job['token']}")
+        if result.get("jobState") != "PROCESSING":
+            return result["run"]
+        time.sleep(POLL_SECONDS)
+    raise TimeoutError(
+        f"The submission to task {task_id} is still running after {SUBMISSION_TIMEOUT} seconds, "
+        "and may yet start its run: do not submit again, which would start another, but read "
+        f"its job, token {job['token']}, with GET {path}/get/{job['token']} (syn.restGET) until "
+        "it answers with the run"
+    )
 
 
 def _create(s3, path: Path, bucket: str, key: str) -> bool:

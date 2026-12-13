@@ -231,7 +231,12 @@ The sidecar names the batch's folder, and gives each file's class ([`additionalT
     | `--endpoint` | The Synapse stack's base URL, only for a stack other than Synapse's production stack |
 
 **Result:** the script prints a line for each file it uploads or skips.
+It then waits while Synapse checks the whole sidecar, which takes longer for a larger one.
 Its last line says the sidecar is submitted, with the run that Synapse created: its `runId`, its `taskId` and its `state`, `PENDING`.
+
+> **Note.** If Synapse is still checking the sidecar after an hour, the script stops with an error that names the submission's job.
+> The sidecar is submitted, and the job may still start its run, so do not run the script again, which would start a second run.
+> Read the job as the error says, until it answers with the run.
 
 **Example:** the run ran from a rapid-infra checkout, hence `tools/`. The local stack's bucket is LocalStack's, so `AWS_ENDPOINT_URL` points the upload credentials there; a bucket on AWS needs no such line.
 
