@@ -1,12 +1,20 @@
 """
 The executors (docs/how-it-works/index.md) and what they share.
 
-    rapid-intake state machine, started with {taskId, taskRunId, tokenRef, traceparent}, never a
-    token: Prepare → ResolveStorage → SyncFiles (Distributed Map) → Finalize, which completes the
-    run in Synapse
+    Synapse → Invoke's function URL: {taskId, runId, subjectToken}
+        verifies the subject token (T1), exchanges it for the run's tokens (T2, R) with the
+        executor's client secret ({prefix}/executor/<executorId>), writes them to the run's own
+        secret ({prefix}/run/<executorId>/<execution name>, the token key), and starts the state
+        machine of the executor the run's task names with {taskId, taskRunId, tokenRef,
+        traceparent}: never a token
+      → rapid-intake state machine: Prepare → ResolveStorage → SyncFiles (Distributed Map) →
+        Finalize, which completes the run in Synapse
+    Execution stopped (any status) → EventBridge → Cleanup function: completes the run FAILED if
+    nothing completed it, then deletes the run's secret without recovery
 
-An executor's functions read only its own runs' secrets ({prefix}/run/<executorId>/*, the run's
-tokenRef), through the token key.
+An executor's functions read only its own runs' secrets ({prefix}/run/<executorId>/*), through
+the token key, and Cleanup reads any run's; only Invoke creates them, and only Invoke and
+Cleanup delete them. Only an executor's front door reads its client secret.
 """
 
 import json
@@ -22,6 +30,7 @@ from functions import (
     bundle,
     function,
     policy_document,
+    queue_age_alarm,
 )
 
 SRC = ROOT / "src"
@@ -52,8 +61,12 @@ THROTTLE_RETRY = {
     "BackoffRate": 1.5,
     "MaxDelaySeconds": 120,
 }
-# The executors, by their state machine's kind
+TERMINAL = ["SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"]
+# The executors Invoke fronts, by their state machine's kind
 EXECUTOR_IDS = {"intake": "rapid-intake"}
+# A function URL anyone may call runs at most this many at once, so junk requests cannot take the
+# account's concurrency; Synapse tries a throttled (429) invocation again later
+FRONT_DOOR_CONCURRENCY = 5
 
 
 def _files(directory: str, *extra: Path) -> list[Path]:
@@ -82,6 +95,7 @@ class Executors:
         p, region, account = ctx.prefix, ctx.region, ctx.account
         self.secret_prefix = f"{p}/run"
         run_secrets = f"arn:aws:secretsmanager:{region}:{account}:secret:{self.secret_prefix}"
+        secrets = f"{run_secrets}/*"
         results_arn = results_bucket.arn
         runs = results_arn.apply(lambda a: f"{a}/runs/*")
         locks = results_arn.apply(lambda a: f"{a}/locks/*")
@@ -120,6 +134,9 @@ class Executors:
         # -------------------
         # Bundles
         # -------------------
+        invoke_code = bundle(
+            "invoke", SRC / "lambda_invoke/requirements.txt", _files("lambda_invoke")
+        )
         prepare_code = bundle(
             "prepare",
             SRC / "lambda_prepare/requirements.txt",
@@ -331,6 +348,185 @@ class Executors:
         )
         self.state_machines = {"intake": self.intake}
         self.state_machine_logs = sm_logs
+
+        # -------------------
+        # Invoke: the intake executor's front door, and Cleanup, in one bundle
+        # -------------------
+        sm_arns = {kind: sm.arn for kind, sm in self.state_machines.items()}
+        registered = synapse.get("executors") or {}
+
+        def client(executor_id: str, **extra) -> dict:
+            return {
+                "clientId": registered[executor_id]["client_id"],
+                "clientSecret": f"{p}/executor/{executor_id}",
+                **extra,
+            }
+
+        def read_client_secret(executor_ids) -> dict:
+            # Secrets Manager appends a hyphen and 6 characters to a secret's name
+            return {
+                "Effect": "Allow",
+                "Action": "secretsmanager:GetSecretValue",
+                "Resource": [
+                    f"arn:aws:secretsmanager:{region}:{account}:secret:{p}/executor/{i}-??????"
+                    for i in executor_ids
+                ],
+            }
+
+        fronted = {
+            executor_id: client(executor_id, stateMachine=sm_arns[kind])
+            for kind, executor_id in EXECUTOR_IDS.items()
+            if executor_id in registered and kind in sm_arns
+        }
+        invoke_env = {
+            "SYNAPSE_ENDPOINT": synapse["endpoint"],
+            "SECRET_PREFIX": self.secret_prefix,
+            "EXECUTORS": pulumi.Output.json_dumps(fronted),
+        }
+        self.invoke = function(
+            ctx,
+            "invoke",
+            handler="invoke.handler",
+            code=invoke_code,
+            stage="invoke",
+            timeout=30,
+            memory=256,
+            reserved=FRONT_DOOR_CONCURRENCY,
+            environment={**invoke_env, "TOKEN_KEY_ARN": self.token_key.arn},
+            statements=[
+                *([read_client_secret(fronted)] if fronted else []),
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "secretsmanager:CreateSecret",
+                        "secretsmanager:TagResource",
+                        "secretsmanager:DeleteSecret",
+                    ],
+                    "Resource": secrets,
+                },
+                # CreateSecret with a customer managed key needs Decrypt as well
+                {
+                    "Effect": "Allow",
+                    "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+                    "Resource": self.token_key.arn,
+                    "Condition": via_secrets,
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": "states:StartExecution",
+                    "Resource": list(sm_arns.values()),
+                },
+            ],
+        )
+        self.invoke_url = _public_url("invoke", self.invoke)
+        # Where a stopped run's event goes when Cleanup cannot take it, or fails on it
+        self.cleanup_dlq = aws.sqs.Queue(
+            "cleanup-dlq",
+            name=f"{p}-cleanup-dlq",
+            message_retention_seconds=14 * 86400,
+            sqs_managed_sse_enabled=True,
+            tags=ctx.tags,
+        )
+        self.cleanup = function(
+            ctx,
+            "cleanup",
+            handler="invoke.cleanup",
+            code=invoke_code,
+            stage="cleanup",
+            timeout=30,
+            memory=256,
+            environment=invoke_env,
+            statements=[
+                *read_token("*"),
+                {"Effect": "Allow", "Action": "secretsmanager:DeleteSecret", "Resource": secrets},
+                # Its on-failure destination
+                {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": self.cleanup_dlq.arn},
+            ],
+        )
+        stopped = aws.cloudwatch.EventRule(
+            "stopped-rule",
+            name=f"{p}-run-stopped",
+            description="An executor run stopped: complete it if nothing did, delete its token secret",
+            event_pattern=pulumi.Output.json_dumps(
+                {
+                    "source": ["aws.states"],
+                    "detail-type": ["Step Functions Execution Status Change"],
+                    "detail": {"stateMachineArn": list(sm_arns.values()), "status": TERMINAL},
+                }
+            ),
+            tags=ctx.tags,
+        )
+        aws.sqs.QueuePolicy(
+            "cleanup-dlq-policy",
+            queue_url=self.cleanup_dlq.url,
+            policy=policy_document(
+                [
+                    {
+                        "Effect": "Allow",
+                        "Principal": {"Service": "events.amazonaws.com"},
+                        "Action": "sqs:SendMessage",
+                        "Resource": self.cleanup_dlq.arn,
+                        "Condition": {"ArnEquals": {"aws:SourceArn": stopped.arn}},
+                    },
+                    {
+                        "Effect": "Deny",
+                        "Principal": "*",
+                        "Action": "sqs:*",
+                        "Resource": self.cleanup_dlq.arn,
+                        "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                    },
+                ]
+            ),
+        )
+        queue_age_alarm(
+            ctx,
+            "cleanup-dlq",
+            self.cleanup_dlq,
+            "A stopped run whose token secret was not deleted",
+        )
+        aws.lambda_.Permission(
+            "cleanup-from-events",
+            action="lambda:InvokeFunction",
+            function=self.cleanup.name,
+            principal="events.amazonaws.com",
+            source_arn=stopped.arn,
+        )
+        # EventBridge invokes Cleanup asynchronously: an event that still fails after Lambda's
+        # retries goes to the queue, whose alarm then fires
+        aws.lambda_.FunctionEventInvokeConfig(
+            "cleanup-on-failure",
+            function_name=self.cleanup.name,
+            destination_config={"on_failure": {"destination": self.cleanup_dlq.arn}},
+        )
+        aws.cloudwatch.EventTarget(
+            "stopped-target",
+            rule=stopped.name,
+            arn=self.cleanup.arn,
+            dead_letter_config={"arn": self.cleanup_dlq.arn},
+            retry_policy={"maximum_retry_attempts": 8, "maximum_event_age_in_seconds": 3600},
+        )
+        self.stopped_rule = stopped
+
+
+def _public_url(label: str, fn: aws.lambda_.Function) -> aws.lambda_.FunctionUrl:
+    """A function URL anyone may call: the subject token in each call's body authenticates it."""
+    url = aws.lambda_.FunctionUrl(f"{label}-url", function_name=fn.name, authorization_type="NONE")
+    aws.lambda_.Permission(
+        f"{label}-url-permission",
+        action="lambda:InvokeFunctionUrl",
+        function=fn.name,
+        principal="*",
+        function_url_auth_type="NONE",
+    )
+    # A function URL also needs InvokeFunction, which this grants through the URL only
+    aws.lambda_.Permission(
+        f"{label}-url-invoke-permission",
+        action="lambda:InvokeFunction",
+        function=fn.name,
+        principal="*",
+        invoked_via_function_url=True,
+    )
+    return url
 
 
 def _task(resource: str, **extra) -> dict:

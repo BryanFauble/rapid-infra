@@ -5,7 +5,7 @@ with a Synapse credential. Its state is in s3://{prefix}-pulumi-state-{account}/
 (infra/bootstrap.sh). The Synapse half is not here.
 
 Every bucket is hardened and replicated (storage.py), every function has its 365-day log group
-and Errors alarm (functions.py), as Vanta's AWS tests require.
+and Errors alarm (functions.py), and the one queue its age alarm, as Vanta's AWS tests require.
 """
 
 import sys
@@ -142,6 +142,9 @@ executors = Executors(
     rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
 )
 
+pulumi.export("invokeFunction", executors.invoke.name)
+# The endpointUrl of the rapid-intake registration
+pulumi.export("invokeUrl", executors.invoke_url.function_url)
 pulumi.export("stateMachines", {k: sm.arn for k, sm in executors.state_machines.items()})
 pulumi.export("resultsBucket", results_bucket.bucket)
 pulumi.export("providerBuckets", list(providers))

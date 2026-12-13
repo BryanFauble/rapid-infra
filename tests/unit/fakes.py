@@ -12,11 +12,14 @@ import io
 import itertools
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 from types import SimpleNamespace
 
+import jwt
 from botocore.exceptions import ClientError
+from cryptography.hazmat.primitives.asymmetric import rsa
 from synapseclient.core.exceptions import SynapseHTTPError
 from synapseclient.models import RecordSet
 
@@ -475,6 +478,41 @@ ACCESS_TOKEN = (
     "In0sInN5bmFwc2VfdGFza19pZCI6IjQyIiwic3luYXBzZV9ydW5faWQiOiI3In0.c2lnbmF0dXJl"
 )
 REFRESH_TOKEN = "rT0kenRT0kenRT0kenRT0kenRT0kenRT0kenRT0ken"
+
+
+class Signer:
+    """Synapse's token signing: an RSA key, its JWKS, and the subject tokens (T1) it mints."""
+
+    def __init__(self, kid="key-1"):
+        self.kid = kid
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        jwk = jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
+        self.jwks = {"keys": [{**jwk, "kid": kid, "use": "sig", "alg": "RS256"}]}
+
+    def subject_token(self, task_id, run_id, client_id, **claims):
+        """
+        T1 for the task's run and the executor's client, with John Hill's claims (may_act, and
+        the run's synapse_task_id and synapse_run_id as strings); claims replace (None: removes)
+        a claim.
+        """
+        now = int(time.time())
+        payload = {
+            "iss": ISSUER,
+            "aud": client_id,
+            "sub": "pairwise-subject",
+            "iat": now,
+            "nbf": now,
+            "exp": now + 300,
+            "jti": "jti-1",
+            "token_type": "TASK_RUN_SUBJECT_TOKEN",
+            "may_act": {"client_id": client_id},
+            "synapse_task_id": str(task_id),
+            "synapse_run_id": str(run_id),
+            "access": {"scope": ["view", "modify"]},
+            **claims,
+        }
+        payload = {k: v for k, v in payload.items() if v is not None}
+        return jwt.encode(payload, self.key, algorithm="RS256", headers={"kid": self.kid})
 
 
 class SynapseServer:

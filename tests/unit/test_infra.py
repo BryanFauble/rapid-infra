@@ -160,7 +160,7 @@ def _allowed_roles(roles, action, resource) -> set:
 def test_every_function_has_an_errors_alarm_vanta_reads(resources):
     alarms = resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
     functions_ = resources["aws:lambda/function:Function"]
-    assert {fn.name for fn in functions_} >= {"prepare", "sync", "finalize"}
+    assert {fn.name for fn in functions_} >= {"invoke", "cleanup", "prepare", "sync"}
     for fn in functions_:
         matching = [
             a for a in alarms if a.inputs.get("dimensions") == {"FunctionName": fn.inputs["name"]}
@@ -295,6 +295,19 @@ def test_owner_txt_names_the_data_manager(resources):
     assert owner.inputs["content"] == "2000001"
 
 
+def test_every_queue_has_an_age_alarm_vanta_accepts(resources):
+    queues = resources["aws:sqs/queue:Queue"]
+    assert queues
+    for queue in queues:
+        ages = [
+            a
+            for a in resources["aws:cloudwatch/metricAlarm:MetricAlarm"]
+            if a.inputs["metricName"] == "ApproximateAgeOfOldestMessage"
+            and a.inputs["dimensions"] == {"QueueName": queue.inputs["name"]}
+        ]
+        assert ages and all(a.inputs["threshold"] <= 5000 for a in ages), queue.name
+
+
 def _definition(resources, kind):
     [machine] = [
         sm
@@ -326,14 +339,57 @@ def test_state_machines_never_log_or_define_a_token(resources):
         assert "subjectToken" not in sm.inputs["definition"], name
 
 
+def test_invoke_may_create_secrets_only_under_the_run_prefix(roles, function_roles):
+    invoke = roles[function_roles[f"{PREFIX}-invoke"]]
+    creates = [s for s in invoke if _allows([s], "secretsmanager:CreateSecret", A_RUN_SECRET)]
+    assert creates and all(_listed(s["Resource"]) == [RUN_SECRETS] for s in creates)
+    assert not _allows(
+        invoke,
+        "secretsmanager:CreateSecret",
+        f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/other-x",
+    )
+
+
+def test_every_stopped_run_reaches_cleanup_and_a_cleanup_failure_its_queue(
+    resources, roles, function_roles
+):
+    [rule] = [
+        r for r in resources["aws:cloudwatch/eventRule:EventRule"] if r.name == "stopped-rule"
+    ]
+    machines = {
+        f"arn:aws:sfn:{REGION}:{ACCOUNT}:statemachine:{sm.inputs['name']}"
+        for sm in resources["aws:sfn/stateMachine:StateMachine"]
+    }
+    # Every executor's runs, whatever their end: Cleanup is what deletes a run's secret
+    detail = json.loads(rule.inputs["eventPattern"])["detail"]
+    assert set(detail["stateMachineArn"]) == machines
+    assert detail["status"] == ["SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"]
+    dlq = f"arn:aws:sqs:{REGION}:{ACCOUNT}:queue:{PREFIX}-cleanup-dlq"
+    [target] = [
+        t for t in resources["aws:cloudwatch/eventTarget:EventTarget"] if t.name == "stopped-target"
+    ]
+    assert target.inputs["arn"] == f"arn:aws:lambda:{REGION}:{ACCOUNT}:function:{PREFIX}-cleanup"
+    assert target.inputs["deadLetterConfig"] == {"arn": dlq}
+    [invoke_config] = resources["aws:lambda/functionEventInvokeConfig:FunctionEventInvokeConfig"]
+    assert invoke_config.inputs["functionName"] == f"{PREFIX}-cleanup"
+    assert invoke_config.inputs["destinationConfig"] == {"onFailure": {"destination": dlq}}
+    assert _allows(roles[function_roles[f"{PREFIX}-cleanup"]], "sqs:SendMessage", dlq)
+
+
+def test_only_invoke_may_create_secrets(roles, function_roles):
+    assert _allowed_roles(roles, "secretsmanager:CreateSecret", A_RUN_SECRET) == {
+        function_roles[f"{PREFIX}-invoke"]
+    }
+
+
 @pytest.mark.parametrize(
     "secret, readers",
     [
-        (A_RUN_SECRET, ["prepare", "resolve-storage", "sync", "finalize"]),
+        (A_RUN_SECRET, ["prepare", "resolve-storage", "sync", "finalize", "cleanup"]),
     ],
     ids=["rapid-intake"],
 )
-def test_only_an_executors_functions_may_read_its_run_secrets(
+def test_only_an_executors_functions_and_cleanup_may_read_its_run_secrets(
     roles, function_roles, secret, readers
 ):
     # A run secret holds T2 and R, which act as the data manager for 72 hours
@@ -342,11 +398,70 @@ def test_only_an_executors_functions_may_read_its_run_secrets(
     }
 
 
-def test_only_the_run_functions_may_decrypt_with_the_token_key(roles, function_roles):
-    readers = ["prepare", "resolve-storage", "sync", "finalize"]
+def test_only_the_run_functions_and_invoke_may_decrypt_with_the_token_key(roles, function_roles):
+    # Invoke's Decrypt is CreateSecret's, which needs it with a customer managed key
+    readers = ["prepare", "resolve-storage", "sync", "finalize", "cleanup", "invoke"]
     assert _allowed_roles(roles, "kms:Decrypt", TOKEN_KEY) == {
         function_roles[f"{PREFIX}-{f}"] for f in readers
     }
+
+
+def test_only_cleanup_and_invoke_may_delete_secrets(roles, function_roles):
+    assert _allowed_roles(roles, "secretsmanager:DeleteSecret", A_RUN_SECRET) == {
+        function_roles[f"{PREFIX}-invoke"],
+        function_roles[f"{PREFIX}-cleanup"],
+    }
+
+
+def _client_secret(executor_id):
+    return (
+        f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/executor/{executor_id}-AbCdEf"
+    )
+
+
+@pytest.mark.parametrize(
+    "executor_id, function",
+    [
+        ("rapid-intake", "invoke"),
+    ],
+)
+def test_only_an_executors_front_door_may_read_its_client_secret(
+    roles, function_roles, executor_id, function
+):
+    readers = _allowed_roles(roles, "secretsmanager:GetSecretValue", _client_secret(executor_id))
+    assert readers == {function_roles[f"{PREFIX}-{function}"]}
+
+
+def test_the_front_doors_are_function_urls_the_subject_token_authenticates(resources):
+    urls = {u.inputs["functionName"]: u for u in resources["aws:lambda/functionUrl:FunctionUrl"]}
+    assert set(urls) == {f"{PREFIX}-invoke"}
+    assert {u.inputs["authorizationType"] for u in urls.values()} == {"NONE"}
+    permissions = [
+        p.inputs
+        for p in resources["aws:lambda/permission:Permission"]
+        if p.inputs["function"] in urls
+    ]
+    for name in urls:
+        # Through the URL only
+        assert {
+            (p["action"], p.get("functionUrlAuthType"), p.get("invokedViaFunctionUrl"))
+            for p in permissions
+            if p["function"] == name
+        } == {("lambda:InvokeFunctionUrl", "NONE", None), ("lambda:InvokeFunction", None, True)}
+
+
+def test_only_the_front_doors_and_sync_have_a_reserved_concurrency(resources):
+    reserved = {
+        fn.inputs["name"]: fn.inputs["reservedConcurrentExecutions"]
+        for fn in resources["aws:lambda/function:Function"]
+        if "reservedConcurrentExecutions" in fn.inputs
+    }
+    assert reserved == {
+        # poc's SYNC.max_concurrency: every run's Map shares it
+        f"{PREFIX}-sync": 20,
+        f"{PREFIX}-invoke": executor.FRONT_DOOR_CONCURRENCY,
+    }
+    assert executor.FRONT_DOOR_CONCURRENCY <= 10
 
 
 def test_no_role_may_read_a_provider_bucket_object(roles, function_roles):

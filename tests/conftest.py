@@ -10,6 +10,7 @@ ROOT = Path(__file__).parents[1]
 for _dir in (
     ROOT / "src" / "lambda_prepare",
     ROOT / "src" / "lambda_sync",
+    ROOT / "src" / "lambda_invoke",
     ROOT / "src",
     # The Pulumi program's modules (executor.py), which import as it runs them
     ROOT / "infra",
@@ -28,6 +29,9 @@ os.environ.update(
     METRICS_NAMESPACE="rapid/Intake",
     ENVIRONMENT="dev",
     AWS_REGION="us-east-1",
+    # Read by the Invoke function
+    SECRET_PREFIX="rapid-dev/run",
+    TOKEN_KEY_ARN="arn:aws:kms:us-east-1:111111111111:key/token",
     # Read by every function that calls Synapse
     SYNAPSE_ENDPOINT="https://repo-prod.dev.sagebase.org",
 )

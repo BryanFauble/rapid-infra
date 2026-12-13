@@ -13,7 +13,8 @@ flush that did not finish, is logged as a span_export_failed warning.
 
 traced(name) runs a Lambda handler in its stage span, the child of the span in its event's
 traceparent; traceparent() returns the current span's, for the next state's input. A run is one
-trace, rooted at Prepare's span. Every span started in a stage span gets its rapid.run.id
+trace, rooted at Invoke's span: Prepare's span is its child, and every later state's span (each
+Map batch's too) is a child of Prepare's. Every span started in a stage span gets its rapid.run.id
 (RunIdProcessor), so that each of a run's spans can be found by the run's ID.
 
 Importing this module removes every query string (a presigned URL's signature) from httpx's
