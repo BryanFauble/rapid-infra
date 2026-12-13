@@ -317,8 +317,9 @@ Each Synapse object below is one resource of the project's template, or one obje
 
 | Synapse object | In the example | Connects to | Made by | Synapse's docs |
 |---|---|---|---|---|
-| The project's [storage location](../reference/glossary.md#storage-location) without STS, [`bucket_location`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | location `3` on `rapid-local-provider` | the provider bucket, whose [`owner.txt`](../reference/glossary.md#owner-txt) lists the location's creator, the data manager | the apply executor ([`synapseformation_template`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)) | [ExternalS3StorageLocationSetting](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/project/ExternalS3StorageLocationSetting.html), [custom storage locations](https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html) |
+| The project's [storage location](../reference/glossary.md#storage-location) without STS, [`bucket_location`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py), which requires entity authorization | location `3` on `rapid-local-provider` | the provider bucket, whose [`owner.txt`](../reference/glossary.md#owner-txt) lists the location's creator, the data manager, and whose every file Synapse serves only through its FileEntity | the apply executor ([`synapseformation_template`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)) | [ExternalS3StorageLocationSetting](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/project/ExternalS3StorageLocationSetting.html), [custom storage locations](https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html) |
 | The project's upload destination, [`project_uploads`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | location `3`, the project's only one | that storage location, so every registered file is on the bucket | the apply executor | [UploadDestinationListSetting](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/project/UploadDestinationListSetting.html) |
+| The `submissions` and `intake-reports` folders' upload destinations, [`submissions_uploads`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) and [`report_uploads`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | location `1`, Synapse's own storage | Synapse's own bucket, so no sidecar or report is on the provider bucket | the apply executor | [UploadDestinationListSetting](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/project/UploadDestinationListSetting.html) |
 | The project, [`project`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | `syn9602620`, `RAPID local provider 3412393` | its upload destination | the apply executor | [Project](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/Project.html) |
 | The folders [`sts_folder`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py), [`submissions_folder`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py), [`data_folder`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) and [`report_folder`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | `sts` `syn9602621`, `submissions` `syn9602622`, `data` `syn9602624` and `intake-reports` `syn9602623` | the bucket's keys, which `data` mirrors | the apply executor | [Folder](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/Folder.html) |
 | The `sts` folder's STS storage location and upload destination, [`sts_location`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) and [`sts_uploads`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | an STS location on `rapid-local-provider` | the provider bucket, whose policy makes the folder's upload credentials write-only | the apply executor | [STS storage locations](https://help.synapse.org/synapse-docs/compute-directly-on-data-in-synapse-or-s3) |
@@ -341,8 +342,9 @@ flowchart LR
         sm["intake state machine"]
     end
     subgraph synapse["Synapse: the project, by the apply executor"]
-        loc["Storage location<br>without STS"]
+        loc["Storage location<br>without STS, protected"]
         stsloc["STS storage location"]
+        synstore[("Synapse's own storage<br>location 1")]
         project["Project"]
         sts["sts folder"]
         subm["submissions folder"]
@@ -362,6 +364,8 @@ flowchart LR
     stsloc -- "on" --> bucket
     project -- "upload destination" --> loc
     sts -- "upload destination" --> stsloc
+    subm -- "upload destination" --> synstore
+    reports -- "upload destination" --> synstore
     project --> sts
     project --> subm
     project --> data

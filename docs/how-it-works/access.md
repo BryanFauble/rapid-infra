@@ -8,6 +8,7 @@ Access to both is set in config: the deploy applies the bucket's, and the apply 
 | [Uploading, submitting and reading are separate grants](#uploading-submitting-and-reading-are-separate-grants) | [Upload credentials](../reference/glossary.md#upload-credentials) come from the [`sts`](../reference/glossary.md#sts-folder) folder's sharing settings, a submission from the [Upload Task](../reference/glossary.md#upload-task)'s assignee, and reading from the project's sharing settings. | [`sts_acl`](../reference/schemas.md#project.sts_acl), [`assignee`](../reference/schemas.md#project.assignee) and [`project_acl`](../reference/schemas.md#project.project_acl) |
 | [Sharing matches config, and nothing else](#sharing-matches-config) | Each apply makes every sharing setting exactly the template's, and removes every principal that config does not list, except the data manager. | [`project_acl`](../reference/schemas.md#project.project_acl), [`sts_acl`](../reference/schemas.md#project.sts_acl), [`report_acl`](../reference/schemas.md#project.report_acl) and [`assignee`](../reference/schemas.md#project.assignee) |
 | [An upload never reads, deletes or replaces an object](#what-the-bucket-allows-an-upload) | Three deny statements of the [bucket policy](#what-the-bucket-allows-an-upload) | [`provider_bucket`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py) |
+| [The bucket's files are reached only through their entities](#protected-storage) | The project's storage location on the bucket requires entity authorization, and the `submissions` and `intake-reports` folders upload to Synapse's own storage. | [`synapseformation_template`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) |
 | [A sidecar submitted again cannot change its batch](#a-sidecar-may-be-submitted-again) | [Prepare](run.md#prepare) compares the [sidecar](../reference/glossary.md#sidecar) with the one that its folder's files were registered from. | the files' provenance in Synapse |
 | [The executor acts only for the data manager, on one run](#the-data-manager-is-the-boundary) | Each run's own token, in a secret of that run, and a run accepted only for a project, storage location and sidecar of its data manager's | [`data_manager_id`](../reference/schemas.md#bucket.data_manager_id) |
 | [The executors never read a data file](#the-executors-own-access) | No function's role allows the read. | [`Executors`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py) |
@@ -57,6 +58,14 @@ Each registered file's Synapse path under `data` is its S3 key.
 ??? note "A file moved in Synapse"
     Outside the [`sts`](../reference/glossary.md#sts-folder) folder, Synapse lets a registered file be moved.
     A run finds each file at its S3 key's path, though, so the next run of the batch does not find a moved file, and registers the object again at that path.
+
+## The bucket's files are reached only through their entities { #protected-storage }
+
+The project's storage location on the bucket requires entity authorization from the first apply, so Synapse protects every file on the bucket, the `sts` folder's location's included:
+
+- **Only through its FileEntity.** Synapse serves a file only through the one FileEntity whose data file it is, to a caller that entity lets download it, so the file's creator and Synapse's administrators meet the same access requirements as anyone.
+- **Nowhere else.** A file on the bucket can't be a RecordSet's data file, a wiki attachment, a message body or a table cell, can't be copied, and Synapse reads none of it for a caller.
+- **Sidecars and reports in Synapse's own storage.** So the [`submissions`](../reference/glossary.md#submissions-folder) and [`intake-reports`](../reference/glossary.md#intake-reports-folder) folders upload to Synapse's own storage, location `1`: Synapse reads each submitted sidecar to check it, and keeps each report as a RecordSet.
 
 ## What the bucket allows an upload
 
@@ -132,4 +141,4 @@ Every bucket of the stack, the provider buckets, the [results bucket](../referen
 - **is versioned and replicated** to the replica bucket in another region.
 
 The run token secrets are encrypted with the stack's own KMS key, which rotates yearly.
-The batch reports are not in the provider bucket at all, but in Synapse's own storage ([The report](synapse.md#the-report)).
+The submitted sidecars and the batch reports are not in the provider bucket at all, but in Synapse's own storage ([The bucket's files are reached only through their entities](#protected-storage)).
