@@ -26,6 +26,7 @@ VALID = {
         "enabled": True,
         "redact_attributes": ["rapid.file.path"],
     },
+    "AUDIT": {"object_lock_mode": "GOVERNANCE", "retention_days": 365},
     # One data manager can serve several buckets
     "BUCKETS": [
         {
@@ -198,7 +199,7 @@ def test_telemetry_is_off_by_default_and_on_in_every_environment():
             "enabled": False,
             "redact_attributes": [],
         }
-    # What can identify someone is redacted in prod
+    # What can identify someone is redacted in prod, an exception's message included
     assert load_context_config("prod")["TELEMETRY"] == {
         "enabled": True,
         "redact_attributes": [
@@ -206,11 +207,39 @@ def test_telemetry_is_off_by_default_and_on_in_every_environment():
             "rapid.file.name",
             "rapid.sidecar.key",
             "synapse.file.name",
+            "exception.message",
             "span.name",
         ],
     }
     for env in sorted(VALID_ENVS - {"local", "prod"}):
         assert load_context_config(env)["TELEMETRY"]["enabled"] is True, env
+
+
+@pytest.mark.parametrize("missing", ["AUDIT", "AUDIT.object_lock_mode", "AUDIT.retention_days"])
+def test_a_config_without_the_audit_trails_settings_is_invalid(missing):
+    # infra/__main__.py reads both for every stack with a provider bucket
+    config = copy.deepcopy(VALID)
+    *parents, key = missing.split(".")
+    target = config
+    for parent in parents:
+        target = target[parent]
+    del target[key]
+
+    with pytest.raises(ValueError, match=f"'{key}' is a required property"):
+        # call under test
+        validate_config(config)
+
+
+def test_the_audit_trail_is_kept_in_governance_mode_7_years_in_prod_and_a_year_elsewhere():
+    assert load_context_config("prod")["AUDIT"] == {
+        "object_lock_mode": "GOVERNANCE",
+        "retention_days": 2555,
+    }
+    for env in sorted(VALID_ENVS - {"local", "prod"}):
+        assert load_context_config(env)["AUDIT"] == {
+            "object_lock_mode": "GOVERNANCE",
+            "retention_days": 365,
+        }, env
 
 
 @pytest.mark.parametrize(

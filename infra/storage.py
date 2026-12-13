@@ -23,6 +23,12 @@ provider_bucket() is a provider's bucket, usable as a Synapse external storage l
 - owner.txt at the root lists the principals who may create a storage location on the bucket,
   always including the bucket's data manager, who must be the location's creator.
 - CORS for browser uploads (any origin).
+
+audit_trail() is the audit trail of the buckets that hold controlled data: a CloudTrail trail of
+every read and write of their objects (S3 data events), kept in an Object Lock bucket that is
+hardened but not replicated, since S3 replicates an Object Lock bucket only to another Object
+Lock bucket. The bucket's policy lets only the trail write, and lets no one bypass or change a
+log file's retention.
 """
 
 import pulumi
@@ -300,5 +306,130 @@ def provider_bucket(
         content=",".join(owners),
         content_type="text/plain",
         opts=pulumi.ResourceOptions(depends_on=[policy]),
+    )
+    return bucket
+
+
+def audit_trail(
+    prefix: str,
+    account: str,
+    region: str,
+    buckets: list[str],
+    *,
+    object_lock_mode: str,
+    retention_days: int,
+    tags: dict,
+) -> aws.s3.Bucket:
+    """
+    The trail {prefix}-audit, in every region, of the S3 data events of every object in the
+    buckets, and its bucket {prefix}-audit-{account}: each log file locked in object_lock_mode
+    for retention_days, then expired. Only the trail may write the bucket, and no one may bypass
+    or change a log file's retention.
+    """
+    name = f"{prefix}-audit"
+    # The trail's ARN before it exists: the bucket policy it needs first names it
+    trail_arn = f"arn:aws:cloudtrail:{region}:{account}:trail/{name}"
+    bucket = aws.s3.Bucket(
+        "audit",
+        bucket=f"{name}-{account}",
+        object_lock_enabled=True,
+        tags=tags,
+        opts=pulumi.ResourceOptions(retain_on_delete=True),
+    )
+    cloudtrail = {"Service": "cloudtrail.amazonaws.com"}
+    from_trail = {"aws:SourceArn": trail_arn}
+    objects = bucket.arn.apply(lambda a: f"{a}/*")
+    versioning, policy = _harden(
+        "audit",
+        bucket,
+        None,
+        statements=[
+            {
+                "Sid": "CloudTrailAclCheck",
+                "Effect": "Allow",
+                "Principal": cloudtrail,
+                "Action": "s3:GetBucketAcl",
+                "Resource": bucket.arn,
+                "Condition": {"StringEquals": from_trail},
+            },
+            {
+                "Sid": "CloudTrailWrite",
+                "Effect": "Allow",
+                "Principal": cloudtrail,
+                "Action": "s3:PutObject",
+                "Resource": bucket.arn.apply(lambda a: f"{a}/AWSLogs/{account}/*"),
+                "Condition": {
+                    "StringEquals": {**from_trail, "s3:x-amz-acl": "bucket-owner-full-control"}
+                },
+            },
+            # In one account an identity policy's Allow is enough on its own: only a Deny here
+            # stops an administrator, or the deploy role, from writing a forged log file, or
+            # from deleting a GOVERNANCE log file early. Removing the Deny takes
+            # s3:PutBucketPolicy, a management event, and the next deploy puts it back
+            {
+                "Sid": "DenyNonTrailWrite",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": "s3:PutObject",
+                "Resource": objects,
+                # True without aws:SourceArn too, which an IAM principal's request never has
+                "Condition": {"ArnNotEquals": from_trail},
+            },
+            {
+                "Sid": "DenyRetentionBypass",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": ["s3:BypassGovernanceRetention", "s3:PutObjectRetention"],
+                "Resource": objects,
+            },
+        ],
+    )
+    lock = aws.s3.BucketObjectLockConfiguration(
+        "audit-object-lock",
+        bucket=bucket.id,
+        rule={"default_retention": {"mode": object_lock_mode, "days": retention_days}},
+        opts=pulumi.ResourceOptions(depends_on=[versioning]),
+    )
+    # A log file's version becomes noncurrent when it expires, its lock already over: it goes the
+    # next day
+    aws.s3.BucketLifecycleConfiguration(
+        "audit-lifecycle",
+        bucket=bucket.id,
+        rules=[
+            {
+                "id": "retention",
+                "status": "Enabled",
+                "filter": {},
+                "expiration": {"days": retention_days},
+                "noncurrent_version_expiration": {"noncurrent_days": 1},
+            }
+        ],
+        opts=pulumi.ResourceOptions(depends_on=[versioning]),
+    )
+    # Data events only: the account's management events are the organization trail's. Every
+    # region, since the replica is in another
+    aws.cloudtrail.Trail(
+        "audit-trail",
+        name=name,
+        s3_bucket_name=bucket.id,
+        is_multi_region_trail=True,
+        enable_log_file_validation=True,
+        advanced_event_selectors=[
+            {
+                "name": "Every read and write of a controlled bucket's objects",
+                "field_selectors": [
+                    {"field": "eventCategory", "equals": ["Data"]},
+                    {"field": "resources.type", "equals": ["AWS::S3::Object"]},
+                    {
+                        "field": "resources.ARN",
+                        "starts_withs": [f"arn:aws:s3:::{b}/" for b in buckets],
+                    },
+                ],
+            }
+        ],
+        tags=tags,
+        # CloudTrail checks that it may write the bucket when the trail is made, and the first
+        # log file must already be locked. Kept, like its bucket, when the stack drops it
+        opts=pulumi.ResourceOptions(depends_on=[policy, lock], retain_on_delete=True),
     )
     return bucket

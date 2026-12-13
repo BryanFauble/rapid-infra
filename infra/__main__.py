@@ -5,8 +5,9 @@ with a Synapse credential. Its state is in s3://{prefix}-pulumi-state-{account}/
 (infra/bootstrap.sh). The Synapse half is not here: the apply executor this stack deploys
 creates each project, acting as its data manager (docs/how-it-works/index.md).
 
-Every bucket is hardened and replicated (storage.py), every function has its 365-day log group
-and Errors alarm (functions.py), and the one queue its age alarm, as Vanta's AWS tests require.
+Every bucket is hardened and replicated (storage.py), but the audit bucket, which is locked
+instead; every function has its 365-day log group and Errors alarm (functions.py), and the one
+queue its age alarm, as Vanta's AWS tests require.
 """
 
 import hashlib
@@ -29,7 +30,7 @@ from src.utils import load_context_config  # noqa: E402
 from dashboard import dashboard  # noqa: E402
 from executor import Executors  # noqa: E402
 from functions import BUILD, RDDC_TARGET, Context, policy_document  # noqa: E402
-from storage import Replication, provider_bucket, secure_bucket  # noqa: E402
+from storage import Replication, audit_trail, provider_bucket, secure_bucket  # noqa: E402
 
 REPLICA_REGION = "us-west-2"
 # The synapseformation the apply image installs, built into a wheel from one commit, as
@@ -153,6 +154,21 @@ for b in buckets:
         replication=replication,
         tags=data_tags,
     )
+# LocalStack's free edition has no CloudTrail. The trail records the provider buckets, the
+# replica, which holds a copy of their objects, and the results bucket, whose receipts and items
+# list every file
+if providers and not ctx.localstack:
+    audit = config["AUDIT"]
+    audit_bucket = audit_trail(
+        prefix,
+        account,
+        region,
+        [*providers, f"{prefix}-replica-{account}", f"{prefix}-results-{account}"],
+        object_lock_mode=audit["object_lock_mode"],
+        retention_days=audit["retention_days"],
+        tags=data_tags,
+    )
+    pulumi.export("auditBucket", audit_bucket.bucket)
 
 # -------------------
 # The apply executor's image: Pulumi, synapseformation and src/lambda_apply/. Built when config

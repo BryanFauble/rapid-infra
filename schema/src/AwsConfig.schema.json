@@ -151,6 +151,11 @@
       "title": "Telemetry",
       "description": "The pipeline's traces. None: off."
     },
+    "AUDIT": {
+      "$ref": "#/definitions/Audit",
+      "title": "Audit",
+      "description": "The audit trail of the buckets that hold controlled data."
+    },
     "BUCKETS": {
       "title": "Buckets",
       "description": "The Synapse-connected provider buckets.",
@@ -161,6 +166,6 @@
       "default": []
     }
   },
-  "required": ["PROJECT_NAME", "SYNAPSE", "SYNC"],
+  "required": ["PROJECT_NAME", "SYNAPSE", "SYNC", "AUDIT"],
   "additionalProperties": false
 }

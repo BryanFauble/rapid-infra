@@ -18,6 +18,7 @@ import pytest
 
 import executor
 import functions
+import storage
 from src import rddc_sidecar
 
 ROOT = Path(__file__).parents[2]
@@ -27,6 +28,8 @@ SYNAPSE_ACCOUNTS = ["222222222222", "333333333333"]
 PREFIX = "rapid-poc"
 PROVIDER = f"{PREFIX}-provider-{ACCOUNT}"
 REPLICA = f"{PREFIX}-replica-{ACCOUNT}"
+AUDIT = f"{PREFIX}-audit-{ACCOUNT}"
+AUDIT_TRAIL = f"arn:aws:cloudtrail:{REGION}:{ACCOUNT}:trail/{PREFIX}-audit"
 RUN_SECRETS = f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/run/*"
 # An intake run's secret and an apply run's, as Invoke names them
 A_RUN_SECRET = f"{RUN_SECRETS[:-1]}rapid-intake/7-0a1b2c3d-AbCdEf"
@@ -238,7 +241,7 @@ def _for_bucket(resources, type_, bucket):
 
 def test_every_bucket_is_hardened(resources):
     buckets = [b.inputs["bucket"] for b in resources["aws:s3/bucket:Bucket"]]
-    assert sorted(buckets) == sorted([REPLICA, f"{PREFIX}-results-{ACCOUNT}", PROVIDER])
+    assert sorted(buckets) == sorted([REPLICA, f"{PREFIX}-results-{ACCOUNT}", PROVIDER, AUDIT])
     for bucket in buckets:
         [versioning] = _for_bucket(resources, "aws:s3/bucketVersioning:BucketVersioning", bucket)
         assert versioning.inputs["versioningConfiguration"]["status"] == "Enabled"
@@ -277,12 +280,14 @@ def test_every_bucket_is_hardened(resources):
         } in _statements(policy.inputs["policy"])
 
 
-def test_every_bucket_but_the_replica_replicates_to_it(resources):
+def test_every_bucket_but_the_replica_and_the_audit_bucket_replicates_to_the_replica(resources):
     replicated = {
         r.inputs["bucket"]: r.inputs["rules"]
         for r in resources["aws:s3/bucketReplicationConfig:BucketReplicationConfig"]
     }
-    sources = {b.inputs["bucket"] for b in resources["aws:s3/bucket:Bucket"]} - {REPLICA}
+    # An Object Lock bucket replicates only to another Object Lock bucket
+    assert AUDIT not in replicated
+    sources = {b.inputs["bucket"] for b in resources["aws:s3/bucket:Bucket"]} - {REPLICA, AUDIT}
     # And the state bucket, which bootstrap.sh creates
     assert set(replicated) == sources | {f"{PREFIX}-pulumi-state-{ACCOUNT}"}
     for bucket, rules in replicated.items():
@@ -294,6 +299,133 @@ def test_every_bucket_but_the_replica_replicates_to_it(resources):
     # Nor does any version of a provider's objects expire
     lifecycle = "aws:s3/bucketLifecycleConfiguration:BucketLifecycleConfiguration"
     assert not _for_bucket(resources, lifecycle, PROVIDER)
+
+
+def test_the_audit_bucket_locks_each_log_file_for_the_configs_retention_then_expires_it(
+    resources,
+):
+    [bucket] = [b for b in resources["aws:s3/bucket:Bucket"] if b.inputs["bucket"] == AUDIT]
+    assert bucket.inputs["objectLockEnabled"] is True
+    [lock] = _for_bucket(
+        resources, "aws:s3/bucketObjectLockConfiguration:BucketObjectLockConfiguration", AUDIT
+    )
+    # config/aws/base.yaml's AUDIT, which poc keeps
+    assert lock.inputs["rule"] == {"defaultRetention": {"mode": "GOVERNANCE", "days": 365}}
+    [lifecycle] = _for_bucket(
+        resources, "aws:s3/bucketLifecycleConfiguration:BucketLifecycleConfiguration", AUDIT
+    )
+    assert lifecycle.inputs["rules"] == [
+        {
+            "id": "retention",
+            "status": "Enabled",
+            "filter": {},
+            "expiration": {"days": 365},
+            "noncurrentVersionExpiration": {"noncurrentDays": 1},
+        }
+    ]
+
+
+def test_the_audit_trail_records_every_read_and_write_of_the_controlled_buckets_objects(
+    resources,
+):
+    [trail] = resources["aws:cloudtrail/trail:Trail"]
+    assert (trail.inputs["name"], trail.inputs["s3BucketName"]) == (f"{PREFIX}-audit", AUDIT)
+    assert trail.inputs["enableLogFileValidation"] is True
+    # The replica is in another region
+    assert trail.inputs["isMultiRegionTrail"] is True
+    # Data events only, reads and writes, of the objects of the provider bucket, of the replica,
+    # which holds a copy of them, and of the results bucket, whose receipts list every file
+    [selector] = trail.inputs["advancedEventSelectors"]
+    results = f"{PREFIX}-results-{ACCOUNT}"
+    assert selector["fieldSelectors"] == [
+        {"field": "eventCategory", "equals": ["Data"]},
+        {"field": "resources.type", "equals": ["AWS::S3::Object"]},
+        {
+            "field": "resources.ARN",
+            "startsWiths": [f"arn:aws:s3:::{b}/" for b in (PROVIDER, REPLICA, results)],
+        },
+    ]
+
+
+def test_the_audit_trail_records_the_objects_of_every_bucket_it_is_given():
+    mocks = Mocks()
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        pulumi.runtime.set_mocks(mocks, project="rapid-infra", stack="poc", preview=False)
+        # call under test
+        pulumi.runtime.test(
+            lambda: storage.audit_trail(
+                PREFIX,
+                ACCOUNT,
+                REGION,
+                ["provider-a", "provider-b"],
+                object_lock_mode="GOVERNANCE",
+                retention_days=365,
+                tags={},
+            )
+        )()
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
+
+    [trail] = [r for r in mocks.resources if r.type == "aws:cloudtrail/trail:Trail"]
+    [selector] = trail.inputs["advancedEventSelectors"]
+    assert selector["fieldSelectors"][-1] == {
+        "field": "resources.ARN",
+        "startsWiths": ["arn:aws:s3:::provider-a/", "arn:aws:s3:::provider-b/"],
+    }
+
+
+def test_the_audit_bucket_denies_every_writer_but_its_trail_and_every_retention_bypass(
+    resources, roles
+):
+    [policy] = _for_bucket(resources, "aws:s3/bucketPolicy:BucketPolicy", AUDIT)
+    cloudtrail = {"Service": "cloudtrail.amazonaws.com"}
+    objects = f"arn:aws:s3:::{AUDIT}/*"
+    assert _statements(policy.inputs["policy"])[1:] == [
+        {
+            "Sid": "CloudTrailAclCheck",
+            "Effect": "Allow",
+            "Principal": cloudtrail,
+            "Action": "s3:GetBucketAcl",
+            "Resource": f"arn:aws:s3:::{AUDIT}",
+            "Condition": {"StringEquals": {"aws:SourceArn": AUDIT_TRAIL}},
+        },
+        {
+            "Sid": "CloudTrailWrite",
+            "Effect": "Allow",
+            "Principal": cloudtrail,
+            "Action": "s3:PutObject",
+            "Resource": f"arn:aws:s3:::{AUDIT}/AWSLogs/{ACCOUNT}/*",
+            "Condition": {
+                "StringEquals": {
+                    "aws:SourceArn": AUDIT_TRAIL,
+                    "s3:x-amz-acl": "bucket-owner-full-control",
+                }
+            },
+        },
+        # Whatever any identity policy of the account allows
+        {
+            "Sid": "DenyNonTrailWrite",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:PutObject",
+            "Resource": objects,
+            "Condition": {"ArnNotEquals": {"aws:SourceArn": AUDIT_TRAIL}},
+        },
+        {
+            "Sid": "DenyRetentionBypass",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": ["s3:BypassGovernanceRetention", "s3:PutObjectRetention"],
+            "Resource": objects,
+        },
+    ]
+    # And no role of the stack is allowed to write or delete there
+    log_file = f"arn:aws:s3:::{AUDIT}/AWSLogs/{ACCOUNT}/CloudTrail/us-east-1/2026/12/13/x.json.gz"
+    for action in ("s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"):
+        assert _allowed_roles(roles, action, log_file) == set(), action
 
 
 def test_provider_bucket_policy(resources):

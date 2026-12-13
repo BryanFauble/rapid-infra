@@ -15,10 +15,31 @@ Everything else stays in the stack's AWS account, in CloudWatch and the [results
 | Run metrics | CloudWatch metrics, namespace `<PROJECT_NAME>-<env>/Intake` | runs by outcome, files by status, durations and failed Map batches |
 | Traces | CloudWatch, the [`aws/spans`](#a-setting-of-the-whole-account) log group | one trace per run, [Synapse's](#one-trace-per-run), with a span per stage, per file and per AWS or Synapse call |
 | Alarms | CloudWatch alarms, through an [SNS topic](#alarms) | an email to [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) for each failed run and each failing function or queue |
+| The audit trail | the [audit bucket](../reference/glossary.md#audit-bucket), through CloudTrail | every read and write of the objects of the provider buckets, the replica and the results bucket: who, when, from where, and which object ([The audit trail](#the-audit-trail)) |
 
 [`outcome.json`](../reference/glossary.md#outcome) holds more than the report, such as a failed file's error type and message (at most 500 characters) and what the run published.
 A file of a failed [Map batch](../reference/glossary.md#map-batch) has no error of its own there.
 The report leaves a failed file's error message out, since every principal with [`download`](../reference/schemas.md#acl.download) on the report can read it.
+
+## The audit trail
+
+The trail `<PROJECT_NAME>-<env>-audit` records every read and write of the objects of the buckets that hold controlled data, their S3 data events, as CloudTrail log files in the [audit bucket](../reference/glossary.md#audit-bucket), `<PROJECT_NAME>-<env>-audit-<account>` ([`audit_trail`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py)).
+Those buckets are the provider buckets, the replica, which holds a copy of their objects in another region, and the [results bucket](../reference/glossary.md#results-bucket), whose receipts and items list every file of a batch.
+The trail records every region.
+Each event names the object, the action, the time, and the principal with its account and source address, whether a contributor's upload credentials, Synapse or anyone else.
+
+> **Note.** The audit bucket is a stand-in in the stack's own account.
+> PSI-258 REQ-06 asks for these data events to be delivered to log-central, and whether and how they are (IT-5276) is IT's decision.
+
+- **Locked.** Each log file is locked with S3 Object Lock in [`AUDIT.object_lock_mode`](../reference/schemas.md#audit.object_lock_mode) for [`AUDIT.retention_days`](../reference/schemas.md#audit.retention_days): 365 days by default, and 2,555 days, 7 years, in `prod`.
+  It expires when its retention ends.
+- **Only CloudTrail writes it, and no one bypasses its lock.** The audit bucket's policy denies every write but this trail's, under its `aws:SourceArn`, and denies `s3:BypassGovernanceRetention` and `s3:PutObjectRetention` to every principal, the account's administrators and the deploy role included.
+  Undoing either takes changing the bucket's policy, which the next deploy puts back.
+- **Governance mode, not compliance.** In [`GOVERNANCE`](../reference/schemas.md#audit.object_lock_mode.governance) mode, only that policy stops an early delete.
+  [`COMPLIANCE`](../reference/schemas.md#audit.object_lock_mode.compliance) mode would stop even the account's root user, and cannot be undone for a file written in it, so whether `prod` switches to it is Milen's and IT's decision ([Deploying](../develop/deploy.md#the-audit-trail)).
+- **Validated.** CloudTrail writes a digest file each hour, so [`aws cloudtrail validate-logs`](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-cli.html) shows whether any log file was changed or deleted.
+- **Data events only.** The trail records no management events, such as a change to a bucket's policy: the AWS organization's own trail is assumed to record those for every account.
+- **Kept when the stack drops it.** The trail and its bucket are kept, not deleted, when a stack no longer has a provider bucket or is destroyed.
 
 ## The dashboard
 
@@ -79,7 +100,13 @@ An export that fails, or a flush that does not finish before the handler returns
 Spans carry IDs, counts, statuses, sizes, timings and error messages.
 Of the sidecar's values they carry only the batch ID and file paths, and they never carry contributors' Synapse user IDs or credentials.
 
-- **Redacted by config.** A file path, a file name, a sidecar key or an exception message can still identify someone. [`TELEMETRY.redact_attributes`](../reference/schemas.md#telemetry.redact_attributes) lists the [attributes](#identifying-attributes) whose values are replaced with `[REDACTED]` before export. Prod lists the file and sidecar attributes, and cuts every span name at its first `: `, since some synapseclient span names hold a folder's name.
+- **Redacted by config.** A file path, a file name, a sidecar key or an exception message can still identify someone.
+  [`TELEMETRY.redact_attributes`](../reference/schemas.md#telemetry.redact_attributes) lists the [attributes](#identifying-attributes) whose values are replaced with `[REDACTED]` before export.
+  Prod lists the file and sidecar attributes and exception messages, and cuts every span name at its first `: `, since some synapseclient span names hold a folder's name.
+  Spans are telemetry, not a record of who read what: [the audit trail](#the-audit-trail) is.
+- **Not redacted in log lines.** The redaction is of spans only.
+  A `file_sync` line keeps its file's key, and a failed file's error text and traceback, `stage_failed` and `heartbeat_failed` lines keep their error's text, and [`outcome.json`](../reference/glossary.md#outcome) keeps a failed file's error, each for as long as it is kept: 365 days for a log line.
+  Whoever can read the log groups can read them.
 - **Query strings, always.** Every URL's query string, which may hold a presigned URL's signature, is stripped from spans and from synapseclient's request log lines.
 - **State input and output, always.** Each [state machine](run.md) logs every Step Functions event without any state's input or output.
 - **No token, anywhere.** An execution carries the name of its run's token secret, never a token. [`tools/check_no_token.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/check_no_token.py) scans the executions' histories, the log groups, the spans, the run records and the Synapse half's Pulumi state for anything shaped like a token.

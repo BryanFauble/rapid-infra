@@ -88,6 +88,7 @@ The keys of [`config/aws/{env}.yaml`](https://github.com/Sage-Bionetworks-IT/rap
 | <a id="awsconfig.lambda_error_alarms"></a>`LAMBDA_ERROR_ALARMS` | object |  | **Lambda error alarms.** The [`Errors`](../how-it-works/observability.md#alarms) alarm every Lambda function gets, which emails [`ALARM_EMAIL`](#awsconfig.alarm_email). |
 | <a id="awsconfig.lambda_error_alarms.errors_per_5_minutes"></a>`LAMBDA_ERROR_ALARMS.errors_per_5_minutes` | integer<br>at least 1 | `1` | **Errors per 5 minutes.** The number of errors in 5 minutes at which a function's alarm fires. |
 | <a id="awsconfig.telemetry"></a>`TELEMETRY` | [Telemetry](#telemetry) |  | **Telemetry.** The pipeline's traces. None: off. |
+| <a id="awsconfig.audit"></a>`AUDIT` (required) | [Audit](#audit) |  | **Audit.** The audit trail of the buckets that hold controlled data. |
 | <a id="awsconfig.buckets"></a>`BUCKETS` | array of [Bucket](#bucket) | `[]` | **Buckets.** The Synapse-connected provider buckets. |
 
 ???+ note "Details"
@@ -145,6 +146,25 @@ The keys of [`config/aws/{env}.yaml`](https://github.com/Sage-Bionetworks-IT/rap
 
     [`redact_attributes`](#telemetry.redact_attributes)
     :   The pipeline's attributes that can identify someone are [`rapid.file.path`](../how-it-works/observability.md#identifying-attributes), [`rapid.file.name`](../how-it-works/observability.md#identifying-attributes), [`rapid.sidecar.key`](../how-it-works/observability.md#identifying-attributes) and [`exception.message`](../how-it-works/observability.md#identifying-attributes). Listing [`span.name`](../how-it-works/observability.md#keeping-identifying-values-out) cuts every span name at its first `: `.
+
+### Audit
+
+**Audit.** [`AUDIT`](#awsconfig.audit): the audit trail of the buckets that hold controlled data.
+
+- CloudTrail records every read and write of the objects of the provider buckets, the replica and the [results bucket](glossary.md#results-bucket), their S3 data events in every region, in the stack's audit bucket, which S3 Object Lock keeps from any change or delete for [`retention_days`](#audit.retention_days).
+- The audit bucket is a stand-in: delivering these events to log-central is IT's decision (IT-5276, PSI-258 REQ-06).
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| <a id="audit.object_lock_mode"></a>`object_lock_mode` (required) | one of [`GOVERNANCE`](#audit.object_lock_mode.governance), [`COMPLIANCE`](#audit.object_lock_mode.compliance) | `"GOVERNANCE"` | **Object Lock mode.** The audit bucket's default Object Lock mode, for each log file CloudTrail writes. |
+| <a id="audit.retention_days"></a>`retention_days` (required) | integer<br>90 to 36500 | `365` | **Retention.** Days each log file is locked, then kept until it expires: at least 90, the least that Synapse's System Security Plan keeps audit records (AU-11), and at most 36500, the longest default retention S3 allows. |
+
+Values of [`object_lock_mode`](#audit.object_lock_mode):
+
+| Value | Description |
+|---|---|
+| <a id="audit.object_lock_mode.governance"></a>`GOVERNANCE` | **Governance.** No one can change or delete a log file before its retention ends without `s3:BypassGovernanceRetention`, which the audit bucket's policy denies to everyone: only a principal who may first change that policy can. |
+| <a id="audit.object_lock_mode.compliance"></a>`COMPLIANCE` | **Compliance.** No one, the account's root user included, can change or delete a log file, or shorten its retention, before its retention ends. A log file written in this mode cannot be taken back. |
 
 ### Bucket
 

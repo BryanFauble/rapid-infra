@@ -51,7 +51,8 @@ The stack reads [`config/aws/<env>.yaml`](../reference/schemas.md#awsconfig) and
 | One bucket per provider | The provider's data, its [bucket policy](access.md#what-the-bucket-allows-an-upload) and its [`owner.txt`](../reference/glossary.md#owner-txt) ([`provider_bucket`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py)) |
 | The executors | Invoke, the [state machines](run.md) and their functions, Cleanup and the token key ([`Executors`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py)) |
 | The [results bucket](../reference/glossary.md#results-bucket) | Each run's working files and the batch locks |
-| The replica bucket | A copy of every other bucket, in another region ([`Replication`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py)) |
+| The replica bucket | A copy of every other bucket but the audit bucket, in another region ([`Replication`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/storage.py)) |
+| The [audit bucket](../reference/glossary.md#audit-bucket) and its trail | CloudTrail's record of every read and write of the objects of the provider buckets, the replica and the results bucket, locked ([The audit trail](observability.md#the-audit-trail)) |
 | Alarms and the dashboard | The [alarms](observability.md#alarms), their topic and the [dashboard](observability.md#the-dashboard) |
 
 [Adding a provider](../develop/add-a-provider.md) lists every resource of one stack by kind, and what each one connects to in Synapse.

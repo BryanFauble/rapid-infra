@@ -23,7 +23,7 @@ The site, [sage-bionetworks-it.github.io/rapid-infra](https://sage-bionetworks-i
 
 ## How it deploys
 
-A [Pulumi](https://www.pulumi.com/docs/iac/) program, [`infra/`](infra/), deploys every AWS resource of an environment as one stack: the provider buckets, the executors' functions and state machines, the results and replica buckets, and the alarms and dashboard.
+A [Pulumi](https://www.pulumi.com/docs/iac/) program, [`infra/`](infra/), deploys every AWS resource of an environment as one stack: the provider buckets, the executors' functions and state machines, the results and replica buckets, the audit bucket and its CloudTrail trail, and the alarms and dashboard.
 It reads two YAML files per environment, [`config/aws/<env>.yaml`](config/aws/) and [`config/synapse/<env>.yaml`](config/synapse/), which the JSON Schemas in [`schema/src/`](schema/src/) validate.
 
 - **CI deploys.** A pull request into `dev` runs the tests and pre-commit hooks. Merging it runs `pulumi up --stack dev` in the dev account, and a `dev` → `prod` pull request does the same for prod. CI holds only an AWS role, never a Synapse credential.

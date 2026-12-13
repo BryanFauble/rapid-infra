@@ -28,6 +28,7 @@ import pulumi
 import pulumi_aws as aws
 
 from functions import (
+    LOG_RETENTION_DAYS,
     ROOT,
     Context,
     assume_role_policy,
@@ -323,7 +324,7 @@ class Executors:
             sm_logs[name] = aws.cloudwatch.LogGroup(
                 f"{name}-logs",
                 name=f"/aws/vendedlogs/states/{name}",
-                retention_in_days=365,
+                retention_in_days=LOG_RETENTION_DAYS,
                 tags=ctx.tags,
             )
         sm_role = aws.iam.Role(

@@ -7,5 +7,14 @@ TELEMETRY:
   # The span attributes whose values can identify someone, and span.name, which cuts each span
   # name at its first ": ", since some synapseclient span names include the name of the folder
   # the call stores (docs/how-it-works/observability.md#keeping-identifying-values-out)
+  # exception.message too: an exception's message can name a file, and spans are telemetry, not
+  # the record of who read what (AUDIT is)
   redact_attributes:
-    [rapid.file.path, rapid.file.name, rapid.sidecar.key, synapse.file.name, span.name]
+    [rapid.file.path, rapid.file.name, rapid.sidecar.key, synapse.file.name, exception.message,
+     span.name]
+
+AUDIT:
+  # COMPLIANCE cannot be undone: switching prod to it is Milen's and IT's decision
+  object_lock_mode: GOVERNANCE
+  # 7 years, as Synapse's System Security Plan keeps its own CloudTrail logs
+  retention_days: 2555

@@ -51,11 +51,27 @@ Set it once `dev`'s and `prod`'s accounts are prepared ([Prepare a new account](
 
 2. Run the commands it printed, from `infra/`.
 3. Create a GitHub OpenID Connect (OIDC) deploy role in the account, and name it as the `role-to-assume` of the environment's deploy workflow, such as [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml).
+   Besides what the stack's other resources need, the role needs what [the audit trail](#the-audit-trail) does.
 4. Create a GitHub environment named after the environment, whose OIDC subject the role trusts.
 5. Set [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) in the environment's config, or the stack's secret `alarmEmail` with `pulumi config set --secret alarmEmail <address>`, which keeps the address out of the public repository.
 6. After the first deploy, confirm the subscription email that SNS sends to the address.
 
     **Result:** SNS delivers alarms to the address. Before the confirmation, SNS delivers none.
+
+## The audit trail
+
+Each stack with a provider bucket, but a local one, since LocalStack's free edition has no CloudTrail, makes the audit bucket and its trail ([The audit trail](../how-it-works/observability.md#the-audit-trail)).
+The role that deploys the stack needs, besides what its other resources need:
+
+- **on the trail**, `cloudtrail:CreateTrail`, `cloudtrail:UpdateTrail`, `cloudtrail:PutEventSelectors`, `cloudtrail:StartLogging`, `cloudtrail:AddTags` and `cloudtrail:GetTrailStatus`, with `cloudtrail:DescribeTrails`, `cloudtrail:GetEventSelectors` and `cloudtrail:ListTags` for Pulumi's reads;
+- **on the audit bucket**, `s3:PutBucketObjectLockConfiguration` and `s3:GetBucketObjectLockConfiguration`, which also let S3 make the bucket with Object Lock on.
+
+The bucket's policy denies the deploy role, like every other principal, any write of a log file and any change to a log file's retention.
+
+> **Warning.** In [`COMPLIANCE`](../reference/schemas.md#audit.object_lock_mode.compliance) mode, no one, the account's root user included, can delete a log file or shorten its retention until the retention ends: 7 years in `prod`.
+> Every environment keeps [`GOVERNANCE`](../reference/schemas.md#audit.object_lock_mode.governance).
+> Whether `prod` switches to `COMPLIANCE` is Milen's and IT's decision, not a config change to make in passing.
+> Whether the data events also go to log-central (IT-5276) is IT's.
 
 ## Register the executors { #register-the-executors }
 

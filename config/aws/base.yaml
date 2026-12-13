@@ -68,6 +68,15 @@ TELEMETRY:
   # exception.message. Listing span.name cuts every span name at its first ": "
   redact_attributes: []
 
+# The controlled buckets' audit trail: CloudTrail's record of every read and write of the
+# objects of the provider buckets, the replica and the results bucket, in an Object Lock bucket
+# (docs/how-it-works/observability.md#the-audit-trail)
+AUDIT:
+  # GOVERNANCE, or COMPLIANCE, which no one can undo (docs/develop/deploy.md#the-audit-trail)
+  object_lock_mode: GOVERNANCE
+  # Days each log file is locked and kept: 90 to 36500
+  retention_days: 365
+
 # Synapse-connected buckets; config/aws/example.yaml explains the fields. Each one's Synapse project is
 # in config/synapse/{env}.yaml.
 BUCKETS: []

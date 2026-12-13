@@ -80,6 +80,24 @@ def test_the_synapse_endpoint_is_https_or_a_local_stack():
         assert validator.is_valid({"SYNAPSE": {"api_url": api_url}}) == valid, api_url
 
 
+def test_the_audit_trail_is_locked_in_a_mode_for_90_to_36500_days():
+    document = json.loads(Path("schema/rapid-config.schema.json").read_text())
+    validator = Draft7Validator({**document, "$ref": "#/definitions/AwsEnvConfig"})
+    audits = {
+        (90, "COMPLIANCE"): True,
+        (2555, "GOVERNANCE"): True,
+        (36500, "GOVERNANCE"): True,
+        (89, "GOVERNANCE"): False,
+        # S3 refuses a default retention of more than 100 years
+        (36501, "GOVERNANCE"): False,
+        (365, "LEGAL_HOLD"): False,
+        (365.5, "GOVERNANCE"): False,
+    }
+    for (days, mode), valid in audits.items():
+        audit = {"retention_days": days, "object_lock_mode": mode}
+        assert validator.is_valid({"AUDIT": audit}) == valid, audit
+
+
 def test_an_env_config_requires_only_a_list_items_keys():
     document = json.loads(Path("schema/rapid-config.schema.json").read_text())
     validator = Draft7Validator({**document, "$ref": "#/definitions/AwsEnvConfig"})
