@@ -539,6 +539,7 @@ class SynapseServer:
         self.exchange_status = None  # an error status the token endpoint answers with
         self.exchange_body = {"error": "server_error"}  # and its body
         self.complete_status = None  # an error status that complete answers with
+        self.refresh_token = REFRESH_TOKEN  # None: the client's exchange policy allows no refresh
 
     def urlopen(self, request, timeout):
         self.requests.append(request)
@@ -578,12 +579,12 @@ class SynapseServer:
         self.exchanged.add(form["subject_token"])
         tokens = {
             "access_token": ACCESS_TOKEN,
-            "refresh_token": REFRESH_TOKEN,
+            "refresh_token": self.refresh_token,
             "token_type": "Bearer",
-            "expires_in": 259200,
+            "expires_in": 86400,
             "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
         }
-        return io.BytesIO(json.dumps(tokens).encode())
+        return io.BytesIO(json.dumps({k: v for k, v in tokens.items() if v}).encode())
 
     @staticmethod
     def _error(url, status, body):

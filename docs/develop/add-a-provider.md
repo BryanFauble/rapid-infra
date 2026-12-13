@@ -9,7 +9,7 @@ Its commands and outputs are real, and its IDs are the local Synapse's and Local
 ## Before you start
 
 - **A data manager.** A [certified](../reference/glossary.md#certified-user) Synapse user, named by the bucket's [`data_manager_id`](../reference/schemas.md#bucket.data_manager_id), whose consent the executors act on. No long-lived token of theirs is stored: each run's tokens sit in a secret of that run alone, which Cleanup deletes once the run stops ([The data manager is the boundary](../how-it-works/access.md#the-data-manager-is-the-boundary)).
-- **The environment's executors**, deployed and registered in Synapse: [`rapid-infra-apply` and `rapid-intake`](../reference/glossary.md#executor) ([Register the executors](deploy.md#register-the-executors)).
+- **The environment's executors**, deployed and registered in Synapse, each OAuth client with the exchange policy that ACT writes for it: [`rapid-infra-apply` and `rapid-intake`](../reference/glossary.md#executor) ([Register the executors](deploy.md#register-the-executors)).
 - **A sidecar schema**, registered in Synapse as a [JSON schema](https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.JsonSchemaController), whose `$id` the project's [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id) names.
   Synapse validates a submitted sidecar against it whole, except each top-level array that the schema declares with `items` and nothing else that sees the array as a whole, which it validates an entry at a time.
   Only such arrays may take a sidecar past 1 MiB, so declare `distribution` and `subjects` that way.

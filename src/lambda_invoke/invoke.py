@@ -13,11 +13,12 @@ handler: Synapse's invocation of a task run, POSTed to the function URL (auth NO
        RS256) as its issuer, for one of EXECUTORS (aud, and may_act's client_id), and that has
        not expired. The run is T1's (synapse_task_id, synapse_run_id), which must be the body's
        taskId and runId. Leg 2 exchanges it, with that executor's client secret, for the run's
-       access token (T2) and refresh token (R).
+       access token (T2), and a refresh token (R) only when the client's exchange policy allows
+       refresh, which no executor's does: nothing refreshes T2.
     2. The run context (GET /curation/task/{taskId}/run/{runId}, with T2) names the executor of
        the run's task, whose state machine runs it: the task decides, never the body.
-    3. T2 and R go to a new secret, SECRET_PREFIX/<executorId>/<execution name>, under
-       TOKEN_KEY_ARN: only that executor's functions, and Cleanup, can read it.
+    3. T2, and R or None, go to a new secret, SECRET_PREFIX/<executorId>/<execution name>,
+       under TOKEN_KEY_ARN: only that executor's functions, and Cleanup, can read it.
     4. The state machine starts, its execution named <runId>-<8 hex digits>, with {taskId,
        taskRunId, tokenRef, traceparent}: the secret's ARN, never a token, so no token is in
        the execution's history, its events or the failure email. If it does not start, the
@@ -197,7 +198,8 @@ def verify(subject_token: str) -> tuple[str, int, int]:
 def exchange(executor_id: str, subject_token: str) -> dict:
     """
     Leg 2 (RFC 8693): the run's {access_token, refresh_token} for its subject token, with the
-    executor's client secret (client_secret_basic). Refused(401) when Synapse answers
+    executor's client secret (client_secret_basic); refresh_token is None when the client's
+    exchange policy does not allow refresh. Refused(401) when Synapse answers
     invalid_grant, which it does for every refusal: a replay, or a run it will not start
     (consent revoked, a disabled user, a run not startable).
     """
@@ -229,7 +231,7 @@ def exchange(executor_id: str, subject_token: str) -> dict:
             # replay's run is RUNNING already, so a replay changes nothing
             raise Refused(401, "Synapse refused the subject token") from None
         raise task_run.SynapseError("POST", "/oauth2/token", e.code) from None
-    return {"access_token": tokens["access_token"], "refresh_token": tokens["refresh_token"]}
+    return {"access_token": tokens["access_token"], "refresh_token": tokens.get("refresh_token")}
 
 
 def _oauth_error(error: urllib.error.HTTPError) -> str | None:

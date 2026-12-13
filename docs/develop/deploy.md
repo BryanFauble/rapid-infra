@@ -75,23 +75,41 @@ The bucket's policy denies the deploy role, like every other principal, any writ
 
 ## Register the executors { #register-the-executors }
 
-Each executor that an environment runs has, in Synapse, an OAuth client and a registration that names where Synapse invokes it, and the scopes of the runs' tokens.
+Each executor that an environment runs has, in Synapse, an OAuth client with its exchange policy, which alone holds the scopes of the runs' tokens, and a registration that names where Synapse invokes it.
 
 1. Create the executor's [OAuth client](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/oauth/OAuthClient.html) in Synapse, and have it verified.
 2. Put its client ID in the environment's [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors), under its `executorId`, and deploy.
 3. Put its client secret in Secrets Manager as `rapid-<env>/executor/<executorId>`, by hand: it is never in config.
-4. Register the executor in Synapse, at the stack output of its front door:
+4. Have ACT write the client's exchange policy, `PUT /auth/v1/oauth2/client/<client ID>/exchangePolicy`, before the registration.
+   Synapse registers no executor, invokes no run and exchanges no token for a client without one.
+   A `PUT` that replaces a policy carries the policy's current `etag`, which `GET` on the same path returns.
+   When Synapse's exchange policies first reach a Synapse stack, ACT writes one for every executor already registered there, or each run of that executor needs attention.
 
-    | Executor | Scopes | Registered at |
-    |---|---|---|
-    | [`rapid-intake`](../reference/glossary.md#executor) | `view`, `download`, `modify` | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
-    | [`rapid-infra-apply`](../reference/glossary.md#executor) | `view`, `modify` | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
-    | [`cirro-qc-stub`](../reference/glossary.md#executor) | `view`, `modify` | `launchUrl`: the stack output [`cirroStubUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+    | Client of | `maxScopes` | `subjectTokenLifetimeSeconds` | `accessTokenLifetimeSeconds` | `allowRefresh` | `maxDelegationLifetimeSeconds` | `allowExecutionConsent` |
+    |---|---|---|---|---|---|---|
+    | [`rapid-intake`](../reference/glossary.md#executor) | `view`, `download`, `modify` | 300 | 86400 | `false` | 86400 | `true` |
+    | [`rapid-infra-apply`](../reference/glossary.md#executor) | `view`, `modify` | 300 | 3600 | `false` | 3600 | `true` |
+    | [`cirro-qc-stub`](../reference/glossary.md#executor) | `view`, `modify` | 300 | 3600 | `false` | 3600 | `true` |
+
+    - **Why 24 hours for `rapid-intake`.** Nothing refreshes a run's access token, so it must last the run: [`SYNC.run_timeout_hours`](../reference/schemas.md#sync.run_timeout_hours), 24 hours.
+      A longer run timeout needs a longer `accessTokenLifetimeSeconds` too.
+      An apply run, at most 20 minutes, and a stub run, one invocation, need an hour at most.
+    - **Why no refresh.** No executor refreshes a token, so a refresh token in the run's secret would only be one more token to leak.
+    - **Why `view` and `modify`.** Reading a run, reporting its progress and completing it take `view` and `modify`, so every client's `maxScopes` holds both, though the stub reads no file.
+    - **Why the policy holds the scopes.** A registration has none: a run's subject token, and the data manager's consent, take the client's `maxScopes`, so changing them asks the data manager to consent again.
+
+5. Register the executor in Synapse, at the stack output of its front door:
+
+    | Executor | Registered at |
+    |---|---|
+    | [`rapid-intake`](../reference/glossary.md#executor) | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+    | [`rapid-infra-apply`](../reference/glossary.md#executor) | `endpointUrl`: the stack output [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
+    | [`cirro-qc-stub`](../reference/glossary.md#executor) | `launchUrl`: the stack output [`cirroStubUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) |
 
 The apply executor is an image, which the stack builds when `rapid-infra-apply` is in [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors).
 Its synapseformation is one commit, [`SYNAPSEFORMATION`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), which `pulumi up` builds into a wheel with `git` and `pip`.
 
-**Example:** the local stack's [`tools/local_stack.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) makes both clients and their secrets in `setup`, then registers both executors:
+**Example:** the local stack's [`tools/local_stack.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) makes both clients and their secrets in `setup`, then, as the local ACT member, writes both clients' exchange policies ([`EXCHANGE_POLICIES`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py)) and registers both executors:
 
 ```console
 $ python tools/local_stack.py register

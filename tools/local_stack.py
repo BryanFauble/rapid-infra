@@ -20,8 +20,9 @@ and up's steps one by one:
                                           config/aws/local.yaml and config/synapse/local.yaml
     (cd infra && pulumi up --stack local)
                                           deploys the executors to LocalStack
-    python tools/local_stack.py register registers them with Synapse, at the local stack's
-                                          localhost URLs
+    python tools/local_stack.py register writes each executor client's exchange policy as ACT,
+                                          then registers the executors with Synapse, at the
+                                          local stack's localhost URLs
     python tools/local_stack.py project  creates the provider's project and folders as its data
                                           manager, which the apply executor does on AWS (it is
                                           an image, and LocalStack's free edition has no ECR)
@@ -77,8 +78,29 @@ PULUMI_KEY_ID = "00000000-0000-4000-8000-000000000001"
 ACT_TEAM_ID = "464532"
 UPLOAD = "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties"
 EXTERNAL = "org.sagebionetworks.repo.model.curation.execution.ExternalExecutionTaskProperties"
-# Each executor's scopes (docs/develop/deploy.md#register-the-executors): the stub reads no file
-SCOPES = {"intake": ["view", "download", "modify"], "cirro": ["view", "modify"]}
+# Each executor client's exchange policy, which ACT writes before the registration
+# (docs/develop/deploy.md#register-the-executors), and which alone holds its scopes: reporting and
+# completing a run take view and modify, and the stub reads no file. allowRefresh is false since
+# nothing refreshes a run's access token, so a refresh token in the run's secret would only be one
+# more token to leak; the intake's access token lasts the longest run, SYNC.run_timeout_hours
+EXCHANGE_POLICIES = {
+    "intake": {
+        "maxScopes": ["view", "download", "modify"],
+        "subjectTokenLifetimeSeconds": 300,
+        "accessTokenLifetimeSeconds": 24 * 3600,
+        "allowRefresh": False,
+        "maxDelegationLifetimeSeconds": 24 * 3600,
+        "allowExecutionConsent": True,
+    },
+    "cirro": {
+        "maxScopes": ["view", "modify"],
+        "subjectTokenLifetimeSeconds": 300,
+        "accessTokenLifetimeSeconds": 3600,
+        "allowRefresh": False,
+        "maxDelegationLifetimeSeconds": 3600,
+        "allowExecutionConsent": True,
+    },
+}
 STATE = ROOT / ".local/state.json"
 # The project's attestation_text_version (config/synapse/local.yaml), which verify accepts
 ATTESTATION = "intake-attestation-v1"
@@ -418,19 +440,34 @@ def register(_args):
             **EXECUTORS["intake"],
             "oauthClientId": state["clients"]["intake"]["client_id"],
             "endpointUrl": local_url(stack["invokeUrl"]),
-            "scopes": SCOPES["intake"],
             "supportedTaskProperties": [UPLOAD],
         },
         "cirro": {
             **EXECUTORS["cirro"],
             "oauthClientId": state["clients"]["cirro"]["client_id"],
             "launch": {"launchUrl": local_url(stack["cirroStubUrl"]), "pipelineId": "qc-local"},
-            "scopes": SCOPES["cirro"],
             "supportedTaskProperties": [EXTERNAL],
         },
     }
-    act = Synapse(state["users"]["act"]["token"])
-    for registration in registrations.values():
+    _register(Synapse(state["users"]["act"]["token"]), registrations)
+    write_private(STATE, {**state, "executors": registrations})
+
+
+def _register(act, registrations: dict) -> None:
+    """
+    As ACT, each executor client's exchange policy (EXCHANGE_POLICIES), then its registration:
+    Synapse registers no executor whose client has no policy.
+    """
+    for name, registration in registrations.items():
+        policy_path = f"/auth/v1/oauth2/client/{registration['oauthClientId']}/exchangePolicy"
+        policy = dict(EXCHANGE_POLICIES[name])
+        try:
+            # A replace carries the current policy's etag, a create none
+            policy["etag"] = act.get(policy_path)["etag"]
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+        act.put(policy_path, policy)
         path = f"/repo/v1/curation/executor/{registration['executorId']}"
         try:
             act.get(path)
@@ -441,7 +478,6 @@ def register(_args):
         else:
             act.put(path, registration)
         print(f"registered {registration['executorId']}")
-    write_private(STATE, {**state, "executors": registrations})
 
 
 @contextlib.contextmanager

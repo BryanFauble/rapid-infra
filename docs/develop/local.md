@@ -40,7 +40,7 @@ Each step sets LocalStack's keys, its endpoint and the local Pulumi state for it
 |---|---|
 | The OAuth clients and their secrets, the sidecar schema, the Pulumi state bucket and key, and the config | `python tools/local_stack.py setup` |
 | The deploy | `cd infra && pulumi stack select --create local && pulumi up --stack local`, with the shell below |
-| The registrations | `python tools/local_stack.py register` |
+| The exchange policies and the registrations | `python tools/local_stack.py register` |
 | The project | `python tools/local_stack.py project` |
 | The Upload Task | `SYNAPSE_AUTH_TOKEN=<the data manager's token> python tools/data_manager.py --env local --bucket rapid-local-provider upload-task` |
 

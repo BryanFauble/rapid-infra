@@ -417,6 +417,23 @@ def test_handler_fetches_synapses_keys_once_per_container(aws, synapse):
     assert len(synapse.jwks_fetches) == 1
 
 
+def test_handler_of_a_client_whose_policy_allows_no_refresh_keeps_only_the_access_token(
+    aws, synapse
+):
+    # No executor's exchange policy allows refresh, so Synapse returns no refresh token
+    synapse.refresh_token = None
+
+    # call under test
+    status, _ = _answer(invoke.handler(_invocation(), None))
+
+    (_, secret), _ = aws.calls
+    assert status == 202
+    assert json.loads(secret["SecretString"]) == {
+        "access_token": ACCESS_TOKEN,
+        "refresh_token": None,
+    }
+
+
 def test_handler_continues_synapses_trace_in_the_execution_and_every_call_to_synapse(aws, synapse):
     traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
     event = {**_invocation(), "headers": {"traceparent": traceparent}}
