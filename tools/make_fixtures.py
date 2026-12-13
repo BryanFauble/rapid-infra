@@ -15,7 +15,7 @@ reject-invalid-json, which has no url to read: that batch is for the unit tests.
 
 The content is synthetic and fixed, so every run writes the same bytes, md5s and @ids; use a new
 --batch-id to upload the batches again as new ones. --out must not hold an earlier run.
---files N also writes `large`, one batch of N tiny files.
+--files N also writes `large`, one batch of N tiny files, at most 10,000 to a folder.
 """
 
 import argparse
@@ -31,6 +31,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from src import rddc_sidecar  # noqa: E402
 
 SIDECAR = "_sidecar.json"
+# The large batch's files in each folder: the most Synapse allows in one (receipt.py)
+FOLDER_FILES = 10_000
 NAMESPACE = uuid.UUID("6f1c4b52-8f0e-4d0a-9b3e-2a7c5d9e1f40")  # fixed, so @ids repeat across runs
 CROISSANT = "http://mlcommons.org/croissant/1.1"
 RDDC = "https://w3id.org/rddc/sidecar/"
@@ -334,13 +336,17 @@ def write_batch(folder, sidecar, files):
 
 
 def write_large(folder, bucket, source_id, contributor_id, batch_id, version, n):
-    """A batch of n tiny CSV files, its sidecar written item by item."""
+    """
+    A batch of n tiny CSV files, FOLDER_FILES to a subfolder of data/, its sidecar written item by
+    item.
+    """
     sidecar, _ = new_batch(bucket, source_id, contributor_id, batch_id, version)
-    (folder / "data").mkdir(parents=True)
+    folder.mkdir(parents=True)
     with open(folder / SIDECAR, "w") as f:
         f.write(json.dumps(sidecar)[: -len("]}")])
         for i in range(n):
-            path, content = f"data/{i:06d}.csv", b"n\n%d\n" % i
+            path, content = f"data/{i // FOLDER_FILES:04d}/{i:07d}.csv", b"n\n%d\n" % i
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).write_bytes(content)
             entry = file_item(
                 batch_id, path, content, "rddc:TabularFile", "text/csv", recordCount=1

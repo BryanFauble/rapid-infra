@@ -145,12 +145,14 @@ def function(
     stage: str | None = None,
     name: str | None = None,
     reserved: int | None = None,
+    ephemeral_storage: int | None = None,
 ) -> aws.lambda_.Function:
     """
     A function named {prefix}-{label} (or name), allowed only statements beyond writing its own
     log group, with its Errors alarm. stage names its OpenTelemetry service,
     {prefix}-{stage}; None turns tracing off for it. reserved is its reserved concurrency: at
     most that many invocations at once, taken from the account's; None reserves none.
+    ephemeral_storage is its /tmp (MB); None: Lambda's 512.
     """
     name = name or f"{ctx.prefix}-{label}"
     log_group = aws.cloudwatch.LogGroup(
@@ -210,6 +212,7 @@ def function(
         timeout=timeout,
         memory_size=memory,
         reserved_concurrent_executions=reserved,
+        ephemeral_storage={"size": ephemeral_storage} if ephemeral_storage else None,
         environment={"variables": env} if env else None,
         logging_config={"log_format": "Text", "log_group": log_group.name},
         tags=ctx.tags,

@@ -62,7 +62,26 @@ def test_good_batches_match_the_schema_and_list_exactly_their_files(out, name):
 
 @pytest.mark.parametrize("name", ["good", "large"])
 def test_good_batches_pass_the_pinned_validator(out, name, validator):
-    assert receipt.validator_errors((out / name / make_fixtures.SIDECAR).read_bytes()) == []
+    assert receipt.validator_errors(out / name / make_fixtures.SIDECAR) == []
+
+
+def test_the_large_batch_puts_at_most_folder_files_in_a_folder(tmp_path, monkeypatch):
+    # Synapse refuses a file past its 10,000th in one folder
+    monkeypatch.setattr(make_fixtures, "FOLDER_FILES", 2)
+    monkeypatch.setattr(receipt, "MAX_FOLDER_CHILDREN", 2)
+    version = rddc_sidecar.schema()["version"]
+
+    # call under test
+    make_fixtures.write_large(tmp_path / "large", BUCKET, SOURCE, CONTRIBUTOR, BATCH, version, 4)
+
+    paths = list(file_items(sidecar(tmp_path, "large")))
+    assert paths == [
+        "data/0000/0000000.csv",
+        "data/0000/0000001.csv",
+        "data/0001/0000002.csv",
+        "data/0001/0000003.csv",
+    ]
+    assert receipt.crowded_folders(paths, "") == []
 
 
 def test_good_has_a_patient_file_in_a_fhir_file_set(out):

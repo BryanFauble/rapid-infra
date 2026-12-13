@@ -71,7 +71,7 @@ LAMBDA_URL = "http://localhost:8082/lambda-url/{url_id}/"
 LOCALSTACK = "http://localhost:4566"
 BUCKET = f"{PREFIX}-provider"
 SOURCE_ID, CONTRIBUTOR_ID = "example-source-local", "example-contributor-local"
-SIDECAR_SCHEMA = "rapid.local-Sidecar-1.0.0"
+SIDECAR_SCHEMA = "rapid.local-Sidecar-1.1.0"
 # LocalStack keeps a key's ID when it is tagged _custom_id_, so infra/Pulumi.local.yaml can name it
 PULUMI_KEY_ID = "00000000-0000-4000-8000-000000000001"
 ACT_TEAM_ID = "464532"
@@ -230,7 +230,11 @@ def verified_client(admin, owner, name, earlier=None):
 
 
 def sidecar_schema(dm):
-    """A permissive sidecar schema: rapid-infra's Prepare validates the full RDDC sidecar itself."""
+    """
+    A permissive sidecar schema: rapid-infra's Prepare validates the full RDDC sidecar itself. Its
+    per-file arrays are declared with items, so Synapse validates them an entry at a time and a
+    sidecar may hold more than the 1 MiB that Synapse validates whole.
+    """
     try:
         dm.get(f"/repo/v1/schema/type/registered/{SIDECAR_SCHEMA}")
         return
@@ -251,7 +255,11 @@ def sidecar_schema(dm):
                 "$id": SIDECAR_SCHEMA,
                 "type": "object",
                 "required": ["batchId"],
-                "properties": {"batchId": {"type": "string"}},
+                "properties": {
+                    "batchId": {"type": "string"},
+                    "distribution": {"type": "array", "items": {"type": "object"}},
+                    "subjects": {"type": "array", "items": {"type": "object"}},
+                },
             },
         },
     )["token"]

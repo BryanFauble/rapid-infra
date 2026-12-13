@@ -341,6 +341,28 @@ def test_good_batch(s3, syn, run_api):
     ]
 
 
+def test_the_validator_reads_the_downloaded_sidecar_before_prepare_reads_it(s3, monkeypatch):
+    sidecar, files = good()
+    upload(s3, sidecar, files)
+    validate, opened, seen = receipt.validator_errors, [], []
+    monkeypatch.setattr(
+        prepare, "open", lambda path, mode: opened.append(path) or open(path, mode), raising=False
+    )
+
+    def validator_errors(path):
+        seen.append((Path(path).name, Path(path).read_bytes(), list(opened)))
+        return validate(path)
+
+    monkeypatch.setattr(receipt, "validator_errors", validator_errors)
+
+    # call under test
+    run()
+
+    # The file Synapse downloaded, as the run names it: no second copy, and not yet read
+    assert seen == [("_sidecar.json", json.dumps(sidecar).encode(), [])]
+    assert len(opened) == 1 and not Path(opened[0]).exists()
+
+
 def test_the_run_context_and_rows_follow_their_schemas(s3):
     sidecar, files = good()
     upload(s3, sidecar, files)
@@ -868,6 +890,40 @@ def assert_rejected(s3, context, *messages):
     assert sidecar_row["status"] == "ERROR"
     assert sidecar_row["message"] == "; ".join(issues)
     assert written(s3, "receipt.json")["sidecarRow"] == sidecar_row
+
+
+def test_a_sidecar_larger_than_prepares_memory_can_check_is_rejected_unread(s3, monkeypatch):
+    monkeypatch.setattr(prepare, "MOST_SIDECAR_BYTES", 100)
+    validated = []
+    monkeypatch.setattr(receipt, "validator_errors", lambda path: validated.append(path) or [])
+    sidecar, files = good()
+    upload(s3, sidecar, files)
+
+    # call under test
+    context = run()
+
+    size = len(json.dumps(sidecar).encode())
+    assert_rejected(
+        s3, context, f"the sidecar is {size} bytes, more than the 100 that Prepare's memory can"
+    )
+    # Neither the validator nor Prepare read it, so it names no folder
+    assert validated == []
+    assert context["prefix"] == ""
+    assert rows(s3)["_sidecar.json"]["observedSize"] == size
+
+
+def test_a_folder_holding_more_than_synapse_allows_rejects_the_batch(s3, monkeypatch):
+    # Synapse allows 10,000; the batch folder holds fhir/, registry/ and docs/
+    monkeypatch.setattr(receipt, "MAX_FOLDER_CHILDREN", 2)
+    sidecar, files = good()
+    upload(s3, sidecar, files)
+
+    # call under test
+    context = run()
+
+    assert_rejected(
+        s3, context, f"the folder `{PREFIX}` would hold 3 files and folders, more than the 2"
+    )
 
 
 @pytest.mark.parametrize(

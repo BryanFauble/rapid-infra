@@ -38,6 +38,21 @@ GOOD = make_fixtures.good("provider-a", "src-01", "org-01", "fx-01", receipt.SUP
 WHERE = {"bucket": "provider-a", "prefix": "src-01/fx-01/", "source_id": "src-01"}
 
 
+def test_crowded_folders_names_each_folder_past_synapses_limit(monkeypatch):
+    monkeypatch.setattr(receipt, "MAX_FOLDER_CHILDREN", 2)
+    paths = ["a.csv", "data/1.csv", "data/2.csv", "data/sub/3.csv", "two/1.csv", "two/2.csv"]
+
+    # call under test
+    issues = receipt.crowded_folders(paths, "src-01/b-01/")
+
+    # The batch folder holds a.csv, data and two, and data holds 1.csv, 2.csv and sub; two holds
+    # 2, the most
+    assert [issue.partition(" would")[0] for issue in issues] == [
+        "the folder `src-01/b-01/`",
+        "the folder `src-01/b-01/data/`",
+    ]
+
+
 def test_a_sidecar_in_its_own_folder_for_its_bucket_has_no_issue():
     assert receipt.check_sidecar(GOOD, **WHERE, contributor_id="org-01") == []
 
@@ -64,7 +79,9 @@ def test_the_validator_runs_with_no_environment(tmp_path, monkeypatch):
     script.chmod(0o755)
     monkeypatch.setattr(receipt, "VALIDATOR", script)
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "a-secret")
-    assert receipt.validator_errors(b"{}") == ["r at `/`: "]
+    sidecar = tmp_path / "_sidecar.json"
+    sidecar.write_text("{}")
+    assert receipt.validator_errors(sidecar) == ["r at `/`: "]
 
 
 def test_a_sidecar_with_only_a_validator_warning_has_no_validator_errors(validator, tmp_path):
@@ -80,7 +97,7 @@ def test_a_sidecar_with_only_a_validator_warning_has_no_validator_errors(validat
         text=True,
     )
     assert {f["severity"] for f in json.loads(report.stdout)["findings"]} == {"warning"}
-    assert receipt.validator_errors(path.read_bytes()) == []
+    assert receipt.validator_errors(path) == []
 
 
 def test_the_bundled_layout_runs_with_no_rddc_files_set(validator, tmp_path):
@@ -92,7 +109,11 @@ def test_the_bundled_layout_runs_with_no_rddc_files_set(validator, tmp_path):
         if not path.name.startswith("."):
             shutil.copy(path, tmp_path)
     env = {k: v for k, v in os.environ.items() if k not in ("RDDC_FILES", "PYTHONPATH")}
-    probe = "import receipt; print(receipt.VALIDATOR.parent, receipt.validator_errors(b'{}')[:1])"
+    (tmp_path / "_sidecar.json").write_text("{}")
+    probe = (
+        "import receipt; print(receipt.VALIDATOR.parent, "
+        "receipt.validator_errors('_sidecar.json')[:1])"
+    )
     out = subprocess.run(
         [sys.executable, "-c", probe], cwd=tmp_path, env=env, capture_output=True, text=True
     )

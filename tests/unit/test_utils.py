@@ -16,9 +16,9 @@ VALID = {
         "files_per_batch": 25,
         "max_concurrency": 20,
         "tolerated_failure_percentage": 0,
-        "prepare_memory_mb": 2048,
+        "prepare_memory_mb": 10240,
         "sync_memory_mb": 1024,
-        "finalize_memory_mb": 2048,
+        "finalize_memory_mb": 10240,
         "run_timeout_hours": 24,
         "runs_retention_days": 365,
     },
@@ -170,7 +170,8 @@ def test_base_config_sets_files_per_batch():
 def test_base_config_sets_the_lambdas_memory_and_the_run_timeout():
     sync = load_context_config("dev")["SYNC"]
     memory = (sync["prepare_memory_mb"], sync["sync_memory_mb"], sync["finalize_memory_mb"])
-    assert (memory, sync["run_timeout_hours"]) == ((2048, 1024, 2048), 24)
+    # Prepare and Finalize at Lambda's most, for a sidecar of up to Synapse's 1 GiB
+    assert (memory, sync["run_timeout_hours"]) == ((10240, 1024, 10240), 24)
 
 
 def test_dev_runs_the_base_configs_sync_lambdas_at_once():

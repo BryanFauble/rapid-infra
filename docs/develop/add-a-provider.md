@@ -11,6 +11,8 @@ Its commands and outputs are real, and its IDs are the local Synapse's and Local
 - **A data manager.** A [certified](../reference/glossary.md#certified-user) Synapse user, named by the bucket's [`data_manager_id`](../reference/schemas.md#bucket.data_manager_id), whose consent the executors act on. No long-lived token of theirs is stored: each run's tokens sit in a secret of that run alone, which Cleanup deletes once the run stops ([The data manager is the boundary](../how-it-works/access.md#the-data-manager-is-the-boundary)).
 - **The environment's executors**, deployed and registered in Synapse: [`rapid-infra-apply` and `rapid-intake`](../reference/glossary.md#executor) ([Register the executors](deploy.md#register-the-executors)).
 - **A sidecar schema**, registered in Synapse as a [JSON schema](https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.JsonSchemaController), whose `$id` the project's [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id) names.
+  Synapse validates a submitted sidecar against it whole, except each top-level array that the schema declares with `items` and nothing else that sees the array as a whole, which it validates an entry at a time.
+  Only such arrays may take a sidecar past 1 MiB, so declare `distribution` and `subjects` that way.
 - **The example to copy from**, [Adding a provider](../reference/schemas.md#adding-a-provider) in the configuration reference, with a comment on each key.
 
 !!! warning "Never create the provider's Synapse project by hand"
@@ -73,7 +75,7 @@ BUCKETS:  # the provider buckets
 projects:  # one Synapse project per provider bucket
 - name: RAPID local provider 3412393  # the Synapse project's name, unique across Synapse
   bucket: $ref.BucketName.rapid-local-provider  # the BUCKETS entry whose bucket_name is rapid-local-provider
-  sidecar_schema_id: rapid.local-Sidecar-1.0.0  # the Synapse JSON schema that each submitted sidecar must match
+  sidecar_schema_id: rapid.local-Sidecar-1.1.0  # the Synapse JSON schema that each submitted sidecar must match
   assignee: '3412394'  # the user who may submit to the Upload Task, local-contributor: the submissions folder's own sharing gives them READ, CREATE and UPDATE, and the reports folder's download
   attestation_text_version: intake-attestation-v1  # the attestation text version that the contributor accepts
   next_task_template:  # the task that Synapse creates after each batch whose run SUCCEEDED
@@ -307,7 +309,7 @@ $ SYNAPSE_AUTH_TOKEN=<the data manager's token> python tools/data_manager.py --e
 {"taskId": 1001, "dataType": "upload:example-source-local", "projectId": "syn9602620", "assigneePrincipalId": "3412394",
  "taskProperties": {"concreteType": "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties",
   "sourceId": "example-source-local", "dataStorageLocationId": 3, "dataFolderId": "syn9602624",
-  "submissionsFolderId": "syn9602622", "reportFolderId": "syn9602623", "sidecarSchemaId": "rapid.local-Sidecar-1.0.0",
+  "submissionsFolderId": "syn9602622", "reportFolderId": "syn9602623", "sidecarSchemaId": "rapid.local-Sidecar-1.1.0",
   "executorId": "rapid-intake", "runAsPrincipalId": 3412393, "heartbeatSeconds": 2700,
   "nextTaskTemplate": {"dataType": "qc:${sourceId}:${batchId}", "executorId": "cirro-qc-stub"}}, ...}
 ```

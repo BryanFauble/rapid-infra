@@ -1,4 +1,6 @@
+import io
 import sys
+import urllib.error
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -41,3 +43,37 @@ def test_the_local_configs_follow_their_schemas_and_compile():
     assert {"READ", "DOWNLOAD"} <= set(
         *[g["access_type"] for g in acls["report_folder_acl"] if g["principal"] == contributor]
     )
+
+
+class FakeSynapse:
+    """
+    The local Synapse as local_stack calls it: every call, nothing registered yet, and each
+    asynchronous job done at once.
+    """
+
+    def __init__(self, token=None):
+        self.token, self.calls = token, []
+
+    def call(self, method, path, body=None, query=""):
+        self.calls.append((self.token, method, path, body))
+        if method == "GET" and "/async/get/" not in path:
+            raise urllib.error.HTTPError(path, 404, "Not Found", {}, io.BytesIO(b"{}"))
+        return 201, {"token": "job-1"} if path.endswith("/async/start") else {}
+
+    get = local_stack.Synapse.get
+    post = local_stack.Synapse.post
+    put = local_stack.Synapse.put
+
+
+def test_the_sidecar_schema_declares_each_per_file_array_with_items():
+    dm = FakeSynapse("dm-token")
+
+    # call under test
+    local_stack.sidecar_schema(dm)
+
+    [schema] = [b["schema"] for *_, b in dm.calls if b and "schema" in b]
+    assert schema["$id"] == local_stack.SIDECAR_SCHEMA
+    # Synapse validates such an array an entry at a time, past the 1 MiB it validates whole: no
+    # keyword may see the array as a whole
+    for name in ("distribution", "subjects"):
+        assert schema["properties"][name] == {"type": "array", "items": {"type": "object"}}

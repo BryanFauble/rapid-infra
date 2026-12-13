@@ -22,11 +22,13 @@ Output, the run context:
    (submissionEntityId at submissionVersionNumber), which must be a *_sidecar.json in the
    task's submissions folder: the executor holds no s3:GetObject on the bucket. Anything else
    raises InvalidSidecarError: a run never reads a sidecar from another project, whatever its
-   invocation names. The run's submittedBy is who submitted it.
+   invocation names. A sidecar larger than MOST_SIDECAR_BYTES, more than Prepare's memory can
+   check, rejects the batch unread. The run's submittedBy is who submitted it.
 2. The batch folder is the sidecar's `url`, s3://<the task's bucket>/<prefix>. Take the
    folder's lock. If a running execution holds it, return busy: true and do nothing else.
 3. Run every sidecar-level and folder-level check (receipt.check_sidecar,
-   receipt.validator_errors, receipt.folder_issues), the one-sidecar-per-folder check included,
+   receipt.validator_errors, receipt.folder_issues, receipt.crowded_folders), the
+   one-sidecar-per-folder check included,
    and compare the sidecar with the batch's accepted one in Synapse (an accepted sidecar cannot
    change). Every issue is collected, and any issue rejects the batch: no file is registered.
 4. List the folder's latest object versions (ListObjectVersions, no object read) and compare
@@ -81,6 +83,15 @@ UPLOAD_TASK = "org.sagebionetworks.repo.model.curation.execution.UploadTaskPrope
 SIDECAR_SUFFIX = receipt.SIDECAR_SUFFIX
 
 REJECTED = "not registered: the sidecar was rejected"
+# Prepare's peak memory is about 15 times the sidecar's bytes, measured on make_fixtures sidecars
+# (docs/how-it-works/index.md#prepares-memory): a larger sidecar is rejected before the validator
+# or Prepare reads it, rather than crashing the function with no report
+MEMORY_PER_SIDECAR_BYTE = 15
+MOST_SIDECAR_BYTES = (
+    int(os.environ.get("AWS_LAMBDA_FUNCTION_MEMORY_SIZE", "10240"))
+    * 2**20
+    // MEMORY_PER_SIDECAR_BYTE
+)
 # RDDC: once accepted, a sidecar cannot be edited. The same sidecar sent again resumes its batch
 CHANGED = (
     "the sidecar differs from the one first accepted for this folder: an accepted sidecar cannot "
@@ -121,14 +132,20 @@ def _prepare(event: dict, token: str) -> tuple[dict, str]:
     settings = event["projects"][bucket]
     sidecar = _read_submission(syn, properties, run)
     body = sidecar["body"]
-    doc, issues = _parse(body)
+    if body is None:
+        doc, issues = None, [
+            f"the sidecar is {sidecar['size']} bytes, more than the {MOST_SIDECAR_BYTES} that "
+            "Prepare's memory can check: split the batch into batches with smaller sidecars"
+        ]
+    else:
+        doc, issues = _parse(body)
     prefix = _folder(doc, bucket)
     key = prefix + sidecar["name"]
     span.set_attributes(
         {
             "rapid.bucket": bucket,
             "rapid.sidecar.key": key,
-            "rapid.sidecar.size": len(body),
+            "rapid.sidecar.size": sidecar["size"],
             "rapid.source.id": properties["sourceId"],
         }
     )
@@ -179,13 +196,16 @@ def _prepare(event: dict, token: str) -> tuple[dict, str]:
 
     issues += receipt.folder_issues(bucket, prefix)
     if doc is not None:
-        issues += receipt.check_sidecar(
-            doc,
-            bucket=bucket,
-            prefix=prefix,
-            source_id=properties["sourceId"],
-            contributor_id=settings["contributorId"],
-        ) + receipt.validator_errors(body)
+        issues += (
+            receipt.check_sidecar(
+                doc,
+                bucket=bucket,
+                prefix=prefix,
+                source_id=properties["sourceId"],
+                contributor_id=settings["contributorId"],
+            )
+            + sidecar["validatorErrors"]
+        )
     files, listing = None, {}
     # A root-level sidecar's folder is the whole bucket: it is neither listed nor compared
     if prefix:
@@ -201,6 +221,7 @@ def _prepare(event: dict, token: str) -> tuple[dict, str]:
             issues.append(CHANGED)
         if doc is not None:
             files = receipt.declared_files(doc)
+            issues += receipt.crowded_folders(files, prefix)
 
     rejected = bool(issues)
     # A rejected sidecar's report is named after its folder, so that it never replaces the
@@ -217,7 +238,7 @@ def _prepare(event: dict, token: str) -> tuple[dict, str]:
     sidecar_row = receipt.row(
         batchId=batch_id,
         relativePath=key[len(prefix) :],
-        observedSize=len(body),
+        observedSize=sidecar["size"],
         s3VersionId=None,
     )
     if rejected:
@@ -333,8 +354,10 @@ def _bucket(syn, task: dict, projects: dict) -> str:
 @telemetry.tracer.start_as_current_span("read sidecar")
 def _read_submission(syn, properties: dict, run: dict) -> dict:
     """
-    The bytes and name of the sidecar the run names. Raises InvalidSidecarError, before anything
-    is downloaded, unless the sidecar is a *_sidecar.json in the task's submissions folder.
+    The bytes, size, name and validatorErrors (receipt.validator_errors) of the sidecar the run
+    names; its bytes are None, and it is neither validated nor read, when it is larger than
+    MOST_SIDECAR_BYTES. Raises InvalidSidecarError, before anything is downloaded, unless the
+    sidecar is a *_sidecar.json in the task's submissions folder.
     """
     entity_id, version = run["submissionEntityId"], run["submissionVersionNumber"]
     found = File(id=entity_id, version_number=version, download_file=False).get(synapse_client=syn)
@@ -348,9 +371,16 @@ def _read_submission(syn, properties: dict, run: dict) -> dict:
         sidecar = File(
             id=entity_id, version_number=version, download_file=True, path=directory
         ).get(synapse_client=syn)
+        size = os.path.getsize(sidecar.path)
+        if size > MOST_SIDECAR_BYTES:
+            return {"name": found.name, "body": None, "size": size, "validatorErrors": []}
+        # On the download itself, before Prepare reads or parses it: no second copy in /tmp,
+        # and the validator's memory and Prepare's are never in use at once
+        # (docs/how-it-works/index.md#limits)
+        errors = receipt.validator_errors(sidecar.path)
         with open(sidecar.path, "rb") as f:
             body = f.read()
-    return {"name": found.name, "body": body}
+    return {"name": found.name, "body": body, "size": size, "validatorErrors": errors}
 
 
 @telemetry.tracer.start_as_current_span("find the accepted sidecar")

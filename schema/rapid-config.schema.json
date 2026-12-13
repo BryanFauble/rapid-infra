@@ -1349,11 +1349,11 @@
         },
         "prepare_memory_mb": {
           "title": "Prepare memory",
-          "description": "Memory (MB) of the Prepare Lambda, which parses the whole sidecar, within Lambda's range. A run whose sidecar needs more fails.",
+          "description": "Memory (MB) of the Prepare Lambda, which parses and validates the whole sidecar, within Lambda's range: about 4.4 KB for each file the sidecar lists, so 10240 holds about 2.3 million. A sidecar larger than a fifteenth of this memory, about 680 MiB at 10240, rejects its batch unread.",
           "type": "integer",
           "minimum": 128,
           "maximum": 10240,
-          "default": 2048
+          "default": 10240
         },
         "sync_memory_mb": {
           "title": "Sync memory",
@@ -1365,11 +1365,11 @@
         },
         "finalize_memory_mb": {
           "title": "Finalize memory",
-          "description": "Memory (MB) of the Finalize Lambda, which builds the whole report, within Lambda's range.",
+          "description": "Memory (MB) of the Finalize Lambda, which loads the whole receipt and builds the whole report, within Lambda's range.",
           "type": "integer",
           "minimum": 128,
           "maximum": 10240,
-          "default": 2048
+          "default": 10240
         },
         "run_timeout_hours": {
           "title": "Run timeout",
@@ -1626,11 +1626,11 @@
             },
             "prepare_memory_mb": {
               "title": "Prepare memory",
-              "description": "Memory (MB) of the Prepare Lambda, which parses the whole sidecar, within Lambda's range. A run whose sidecar needs more fails.",
+              "description": "Memory (MB) of the Prepare Lambda, which parses and validates the whole sidecar, within Lambda's range: about 4.4 KB for each file the sidecar lists, so 10240 holds about 2.3 million. A sidecar larger than a fifteenth of this memory, about 680 MiB at 10240, rejects its batch unread.",
               "type": "integer",
               "minimum": 128,
               "maximum": 10240,
-              "default": 2048
+              "default": 10240
             },
             "sync_memory_mb": {
               "title": "Sync memory",
@@ -1642,11 +1642,11 @@
             },
             "finalize_memory_mb": {
               "title": "Finalize memory",
-              "description": "Memory (MB) of the Finalize Lambda, which builds the whole report, within Lambda's range.",
+              "description": "Memory (MB) of the Finalize Lambda, which loads the whole receipt and builds the whole report, within Lambda's range.",
               "type": "integer",
               "minimum": 128,
               "maximum": 10240,
-              "default": 2048
+              "default": 10240
             },
             "run_timeout_hours": {
               "title": "Run timeout",

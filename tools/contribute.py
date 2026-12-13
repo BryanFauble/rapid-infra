@@ -55,7 +55,12 @@ def contribute(syn, sts_folder_id: str, task_id: int, attestation: str, local_di
             f"{local_dir} must hold exactly one *{SIDECAR_SUFFIX}, at its top level; found: {found}"
         )
     sidecar = sidecars[0]
-    doc = json.loads(sidecar.read_text())
+    # Only the two keys this reads are kept while parsing: a sidecar can be up to 1 GiB, and its
+    # entries would take several times that in memory, through the whole upload
+    doc = json.loads(
+        sidecar.read_text(),
+        object_pairs_hook=lambda pairs: {k: v for k, v in pairs if k in ("batchId", "url")},
+    )
     if not isinstance(doc, dict):
         raise ValueError(f"{sidecar} must hold a JSON object")
     # Synapse refuses a submission whose sidecar has no batchId

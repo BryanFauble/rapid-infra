@@ -119,11 +119,11 @@ The keys of [`config/aws/{env}.yaml`](https://github.com/Sage-Bionetworks-IT/rap
 | <a id="sync.files_per_batch"></a>`files_per_batch` (required) | integer<br>1 to 100 | `25` | **Files per Map batch.** Files each [sync Lambda](../how-it-works/run.md#syncfiles) invocation indexes, a batch of the [Distributed Map](glossary.md#distributed-map); 1: one file per invocation. |
 | <a id="sync.max_concurrency"></a>`max_concurrency` (required) | integer<br>at least 1 | `20` | **Concurrent sync Lambdas.** Sync Lambdas running at once for one [sidecar](glossary.md#sidecar): the Distributed Map's [`MaxConcurrency`](https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html#map-state-distributed-additional-fields). The Synapse API's rate is the limit. |
 | <a id="sync.tolerated_failure_percentage"></a>`tolerated_failure_percentage` (required) | number<br>0 to 100 | `0` | **Tolerated failure percentage.** The percentage of the Map's files whose batches may fail before the Map stops starting the rest: the Distributed Map's [`ToleratedFailurePercentage`](https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html#map-state-distributed-additional-fields). |
-| <a id="sync.prepare_memory_mb"></a>`prepare_memory_mb` (required) | integer<br>128 to 10240 | `2048` | **Prepare memory.** Memory (MB) of the [Prepare](../how-it-works/run.md#prepare) Lambda, which parses the whole sidecar, within Lambda's range. A run whose sidecar needs more fails. |
+| <a id="sync.prepare_memory_mb"></a>`prepare_memory_mb` (required) | integer<br>128 to 10240 | `10240` | **Prepare memory.** Memory (MB) of the [Prepare](../how-it-works/run.md#prepare) Lambda, which parses and validates the whole sidecar, within Lambda's range: about 4.4 KB for each file the sidecar lists, so 10240 holds about 2.3 million. |
 | <a id="sync.sync_memory_mb"></a>`sync_memory_mb` (required) | integer<br>128 to 10240 | `1024` | **Sync memory.** Memory (MB) of the sync Lambda, within Lambda's range. Each invocation indexes a batch of [`files_per_batch`](#sync.files_per_batch) files. |
-| <a id="sync.finalize_memory_mb"></a>`finalize_memory_mb` (required) | integer<br>128 to 10240 | `2048` | **Finalize memory.** Memory (MB) of the [Finalize](../how-it-works/run.md#finalize) Lambda, which builds the whole report, within Lambda's range. |
+| <a id="sync.finalize_memory_mb"></a>`finalize_memory_mb` (required) | integer<br>128 to 10240 | `10240` | **Finalize memory.** Memory (MB) of the [Finalize](../how-it-works/run.md#finalize) Lambda, which loads the whole [receipt](glossary.md#receipt) and builds the whole report, within Lambda's range. |
 | <a id="sync.run_timeout_hours"></a>`run_timeout_hours` (required) | integer<br>1 to 71 | `24` | **Run timeout.** Hours a run may take before the [state machine](../how-it-works/run.md) times it out: at most 71, within the 72 hours that the run's access token lasts, since nothing refreshes it. |
-| <a id="sync.runs_retention_days"></a>`runs_retention_days` (required) | integer<br>at least 1 | `365` | **Run files retention.** Days each run's files ([`runs/<runId>/`](glossary.md#results-bucket): its [receipt](glossary.md#receipt), items, Map results and outcome) are kept in the results bucket. The run's report, in Synapse, is kept for good. |
+| <a id="sync.runs_retention_days"></a>`runs_retention_days` (required) | integer<br>at least 1 | `365` | **Run files retention.** Days each run's files ([`runs/<runId>/`](glossary.md#results-bucket): its receipt, items, Map results and outcome) are kept in the results bucket. The run's report, in Synapse, is kept for good. |
 
 ???+ note "Details"
 
@@ -132,6 +132,9 @@ The keys of [`config/aws/{env}.yaml`](https://github.com/Sage-Bionetworks-IT/rap
 
     [`tolerated_failure_percentage`](#sync.tolerated_failure_percentage)
     :   Any failed file still makes the run [`FAILED`](#outcome.failed). 0: the first failed batch stops the Map.
+
+    [`prepare_memory_mb`](#sync.prepare_memory_mb)
+    :   A sidecar larger than a fifteenth of this memory, about 680 MiB at 10240, rejects its batch unread.
 
 ### Telemetry
 

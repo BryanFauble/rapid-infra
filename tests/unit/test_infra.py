@@ -766,6 +766,16 @@ def test_a_lambda_bundle_is_built_from_its_own_files_only(directory, tmp_path):
     }
 
 
+def test_prepare_and_finalize_have_the_memory_and_prepare_the_tmp_of_a_1_gib_sidecar(resources):
+    functions_ = {fn.name: fn.inputs for fn in resources["aws:lambda/function:Function"]}
+    # config/aws/base.yaml's SYNC, which poc keeps
+    assert functions_["prepare"]["memorySize"] == functions_["finalize"]["memorySize"] == 10240
+    # One copy of the sidecar, which the validator reads where Prepare downloaded it
+    assert functions_["prepare"]["ephemeralStorage"] == {"size": executor.PREPARE_TMP_MB}
+    assert executor.PREPARE_TMP_MB * 2**20 >= 2**30 + 512 * 2**20
+    assert "ephemeralStorage" not in functions_["finalize"]
+
+
 def test_the_prepare_bundle_has_the_validator_for_its_functions_architecture(resources, built):
     [prepare] = [fn for fn in resources["aws:lambda/function:Function"] if fn.name == "prepare"]
     assert prepare.inputs["architectures"] == [functions.ARCHITECTURE] == ["arm64"]

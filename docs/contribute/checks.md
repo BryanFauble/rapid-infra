@@ -17,7 +17,7 @@ Fix each issue as its row below says, then send a [corrected batch](after-the-ru
 |---|---|
 | from anyone but the [Upload Task](../reference/glossary.md#upload-task)'s assignee, or a member of the assignee team | Submit as the task's [`assignee`](../reference/schemas.md#project.assignee). |
 | without an accepted attestation text version | Pass the project's [`attestation_text_version`](../reference/schemas.md#project.attestation_text_version) as [`--attest`](send-a-batch.md#upload-and-submit-the-batch). |
-| whose sidecar is larger than 1 MiB | Split the batch into batches whose sidecars are smaller. |
+| whose sidecar is larger than 1 GiB once decoded | Split the batch into batches whose sidecars are smaller. A sidecar of more than about 680 MiB, or listing more than about 2.3 million files, is too large for the run as well ([Limits](../how-it-works/index.md#limits)). |
 | whose sidecar does not match the project's [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), or has no string [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) | Validate the sidecar with [`rddc-sidecar validate`](https://github.com/Sage-Bionetworks/rddc-sidecar#usage), and fix every error. |
 
 Running [`contribute.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/contribute.py) again after the fix skips the files already uploaded, and submits the sidecar.
@@ -33,6 +33,8 @@ The batch's folder is the one that the sidecar's [`url`](https://sage-bionetwork
 | ``the folder `…` has `…`, which cannot name a Synapse folder …`` | A segment of the folder's path holds a character that a Synapse name does not allow. | Choose a [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) that follows the [naming rules](send-a-batch.md#naming-rules). |
 | ``another sidecar is in this folder or below it: `…` `` | The batch's folder in the bucket, or one of its subfolders, holds an object whose name ends in [`_sidecar.json`](../reference/glossary.md#sidecar). | Send a [corrected batch](after-the-run.md#send-a-corrected-batch), whose new folder holds no sidecar. |
 | `the sidecar differs from the one first accepted for this folder …` | A sidecar was submitted with other bytes than the one that the folder's files were registered from. An accepted sidecar cannot change. | Send the changed sidecar as a [corrected batch](after-the-run.md#send-a-corrected-batch). |
+| `the sidecar is … bytes, more than the … that Prepare's memory can check …` | The sidecar is larger than the run can check: about 680 MiB ([Limits](../how-it-works/index.md#limits)). | Split the batch into batches with smaller sidecars. |
+| ``the folder `…` would hold … files and folders, more than the 10000 that Synapse allows in one folder …`` | Synapse holds at most 10,000 files and subfolders in one folder, and the run mirrors each folder of the batch into Synapse. | Spread the folder's files across subfolders of at most 10,000 each. |
 
 ## Rules this pipeline adds
 

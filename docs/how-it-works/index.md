@@ -86,15 +86,43 @@ Each resource below that config sets is a [`SYNC`](../reference/schemas.md#sync)
 | Limit | Value | Where it comes from |
 |---|---|---|
 | One file | 5 TB | S3's limit on one object. |
-| One sidecar | 1 MiB | Synapse's limit on a submitted sidecar. |
+| One sidecar | 1 GiB (2^30 bytes) | Synapse's limit on a submitted sidecar once decoded, which Synapse validates in full before a run starts. |
+| Files one sidecar lists | about 2.3 million, in a sidecar of at most about 680 MiB | Prepare's memory, at [`SYNC.prepare_memory_mb`](../reference/schemas.md#sync.prepare_memory_mb)'s most. Prepare rejects a larger sidecar unread ([Prepare's memory](#prepares-memory)). |
+| Files in one folder | 10,000 files and subfolders | Synapse's limit on one folder's children. The run mirrors the batch's folders into Synapse, so Prepare rejects a batch that would put more in one ([What rejects a batch](../contribute/checks.md#the-sidecar-and-its-folder)). |
+| Files Finalize checks for orphans | not measured: under 900,000 at 50 ms a call to Synapse (*inferred*) | Finalize lists the batch's Synapse folder 50 entities a call, one call after another, within its 15 minutes ([`orphaned_rows`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_sync/report.py)). A batch past it times Finalize out after every file is registered, and the run is [`FAILED`](../reference/schemas.md#outcome.failed) without a report. |
 | One invocation of [Prepare](run.md#prepare), [Sync](run.md#syncfiles) or [Finalize](run.md#finalize) | 15 minutes | Lambda's maximum, which no setting raises. |
-| Prepare's, Sync's and Finalize's memory | [`SYNC.prepare_memory_mb`](../reference/schemas.md#sync.prepare_memory_mb) (2048), [`sync_memory_mb`](../reference/schemas.md#sync.sync_memory_mb) (1024), [`finalize_memory_mb`](../reference/schemas.md#sync.finalize_memory_mb) (2048) | Config, 128 to 10,240 MB. Prepare holds the whole sidecar, Finalize the whole report, and Sync one [Map batch](../reference/glossary.md#map-batch). |
+| Prepare's, Sync's and Finalize's memory | [`SYNC.prepare_memory_mb`](../reference/schemas.md#sync.prepare_memory_mb) (10,240), [`sync_memory_mb`](../reference/schemas.md#sync.sync_memory_mb) (1024), [`finalize_memory_mb`](../reference/schemas.md#sync.finalize_memory_mb) (10,240) | Config, 128 to 10,240 MB. Prepare holds the whole sidecar, Finalize the whole receipt and report, and Sync one [Map batch](../reference/glossary.md#map-batch). |
+| Prepare's `/tmp` | 2,048 MB | The downloaded sidecar, which the validator reads where it is ([`PREPARE_TMP_MB`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py)). |
 | One run | [`SYNC.run_timeout_hours`](../reference/schemas.md#sync.run_timeout_hours) (24) | Config, at most 71, within the 72 hours the run's access token lasts. The [state machine](run.md) times the run out. |
 | Throughput | [`SYNC.max_concurrency`](../reference/schemas.md#sync.max_concurrency) (20) Sync invocations at once, across every run | Config: Sync's reserved concurrency, so that runs at the same time share it, and a throttled Map batch waits for a slot. Synapse's request rate is the real limit. |
 | Runs starting at once | 5 invocations of Invoke | Its reserved concurrency, so that requests to its public URL cannot take the account's. Synapse tries a throttled invocation again later. |
 | Message recipients | 50 distinct team or user IDs per project | Synapse's limit per message, a team counting as one. Config validation enforces it. |
 | Messages | 10 a minute from one sender | Synapse's limit. A throttled message is retried for up to 2 minutes, then the run is [`FAILED`](../reference/schemas.md#outcome.failed), with its report already stored. |
 | [Upload credentials](../reference/glossary.md#upload-credentials) | 12 hours | Synapse's STS credentials. |
+
+### Prepare's memory
+
+Prepare holds the whole sidecar: its bytes, its parsed JSON, a report row and an item for each file, and the folder's listing.
+Before reading the sidecar, Prepare runs the [RDDC validator](../contribute/checks.md#the-rddc-validator) on the downloaded file, which reads the whole document too, so the two never hold memory at the same time.
+
+Measured locally on an x86_64 machine, not in Lambda, with [`make_fixtures.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/make_fixtures.py) sidecars of 10,000, 50,000 and 100,000 files, about 300 bytes a file, every one valid.
+Each run timed the validator, then Prepare's work in memory, from reading the sidecar to the JSON of its receipt and items, with the folder's listing built in memory:
+
+| Files | Sidecar | Validator's peak | Prepare's peak | Time |
+|---|---|---|---|---|
+| 10,000 | 2.8 MiB | 75 MB | 85 MB | 0.5 s |
+| 50,000 | 14.1 MiB | 247 MB | 240 MB | 2.2 s |
+| 100,000 | 28.2 MiB | 473 MB | 450 MB | 3.4 s |
+| 1 million, by a line through those | 282 MiB | 4.4 GB | 4.1 GB | about 35 s |
+| 3.6 million, a 1 GiB sidecar, by the same line | 1 GiB | 16 GB | 15 GB | about 2 minutes |
+
+- **Not measured.** The download, the folder's listing from S3, one call per 1,000 objects, Synapse's calls and the writes to S3 add to the time, which is the least Prepare takes.
+  A sidecar with a validator finding on every entry was not measured either: the validator holds its findings too, so the validator's figures are for valid sidecars.
+- **The limit is about 2.3 million files.** Each file the sidecar lists takes about 4.4 KB at the validator's peak and 4.1 KB at Prepare's, some 15 times its bytes, so 10,240 MB, a Lambda function's most, holds about 2.3 million.
+  A sidecar of larger items holds fewer files in the same memory, but is also further from 1 GiB.
+- **A larger sidecar is rejected unread.** Prepare checks the downloaded sidecar's size before the validator reads it: more than a fifteenth of its memory, about 680 MiB at 10,240 MB ([`MOST_SIDECAR_BYTES`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_prepare/prepare.py)), rejects the batch with that issue, so a 1 GiB sidecar of small items gets a report rather than a crash.
+  Checking one would take a validator and a Prepare that stream the sidecar rather than parse it whole.
+- **Finalize** loads the run's receipt, about 2.2 KB a file once loaded, then builds the report, which was not measured.
 
 ## In this section
 

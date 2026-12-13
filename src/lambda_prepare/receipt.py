@@ -16,7 +16,6 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 from pathlib import Path, PurePosixPath
 
 import telemetry
@@ -124,6 +123,9 @@ _SIZE = re.compile(r"([0-9]+) B")
 
 # A sidecar's errors all go in one report cell, and a large sidecar can have an error per file
 _MAX_ERRORS = 50
+# Synapse refuses a file or folder in a folder that holds this many already
+# (org.sagebionetworks.synapse.max.entities.per.container)
+MAX_FOLDER_CHILDREN = 10_000
 _NAME_RULE = "(Synapse names allow letters, digits, spaces and _ . + ' ( ) -)"
 
 _COLUMNS = [
@@ -254,25 +256,23 @@ def check_sidecar(doc: dict, *, bucket, prefix, source_id, contributor_id) -> li
 
 
 @telemetry.tracer.start_as_current_span("validate sidecar")
-def validator_errors(body: bytes) -> list:
+def validator_errors(path: str | Path) -> list:
     """
-    The errors rddc-sidecar's validator finds in the sidecar's uploaded bytes: its JSON Schema
-    and its model rules, without the files (Prepare reads none) or the source descriptor
-    (check_sidecar checks the bucket's sourceId and contributorId). The validator's findings
-    name rules and JSON pointers, never data values. It runs with an empty environment, so it
-    gets none of the Lambda's AWS credentials. At most _MAX_ERRORS errors, then how many more.
+    The errors rddc-sidecar's validator finds in the sidecar file at path (a *_sidecar.json):
+    its JSON Schema and its model rules, without the files (Prepare reads none) or the source
+    descriptor (check_sidecar checks the bucket's sourceId and contributorId). The validator's
+    findings name rules and JSON pointers, never data values. It runs with an empty
+    environment, so it gets none of the Lambda's AWS credentials. At most _MAX_ERRORS errors,
+    then how many more.
     """
-    with tempfile.NamedTemporaryFile(suffix=SIDECAR_SUFFIX) as sidecar:
-        sidecar.write(body)
-        sidecar.flush()
-        errors = _errors(
-            subprocess.run(
-                [str(VALIDATOR), "validate", sidecar.name, "--no-data", "--format", "json"],
-                capture_output=True,
-                text=True,
-                env={},
-            )
+    errors = _errors(
+        subprocess.run(
+            [str(VALIDATOR), "validate", str(path), "--no-data", "--format", "json"],
+            capture_output=True,
+            text=True,
+            env={},
         )
+    )
     if len(errors) > _MAX_ERRORS:
         errors = [*errors[:_MAX_ERRORS], f"and {len(errors) - _MAX_ERRORS} more errors"]
     return errors
@@ -322,6 +322,26 @@ def declared_files(doc: dict) -> dict:
         and _PATH.fullmatch(i["contentUrl"])
         and not i["contentUrl"].endswith(SIDECAR_SUFFIX)
     }
+
+
+def crowded_folders(paths, prefix: str) -> list:
+    """
+    An issue for each folder, the batch folder included, in which the files at these relative
+    paths would put more than MAX_FOLDER_CHILDREN files and folders: Sync mirrors each file's
+    folder into Synapse, which then refuses every file past the limit.
+    """
+    children = {}
+    for path in paths:
+        parts = path.split("/")
+        for depth, part in enumerate(parts):
+            children.setdefault("/".join(parts[:depth]), set()).add(part)
+    return [
+        f"the folder `{(prefix + folder).rstrip('/')}/` would hold {len(names)} files and folders, "
+        f"more than the {MAX_FOLDER_CHILDREN} that Synapse allows in one folder: spread its files "
+        f"across subfolders of at most {MAX_FOLDER_CHILDREN} each"
+        for folder, names in sorted(children.items())
+        if len(names) > MAX_FOLDER_CHILDREN
+    ]
 
 
 def file_sets(doc: dict) -> dict:

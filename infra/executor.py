@@ -72,6 +72,8 @@ TERMINAL = ["SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"]
 APPLY_TIMEOUT_SECONDS = 900
 # The executors Invoke fronts, by their state machine's kind
 EXECUTOR_IDS = {"intake": "rapid-intake", "apply": "rapid-infra-apply"}
+# Prepare's /tmp: a sidecar, up to Synapse's 1 GiB, with room to spare
+PREPARE_TMP_MB = 2048
 # A function URL anyone may call runs at most this many at once, so junk requests cannot take the
 # account's concurrency; Synapse tries a throttled (429) invocation again later
 FRONT_DOOR_CONCURRENCY = 5
@@ -188,6 +190,8 @@ class Executors:
             stage="prepare",
             timeout=900,
             memory=sync["prepare_memory_mb"],
+            # The downloaded sidecar, up to 1 GiB, which the validator reads where it is
+            ephemeral_storage=PREPARE_TMP_MB,
             environment={**results_env, **synapse_env},
             statements=[
                 *read_intake_token,
