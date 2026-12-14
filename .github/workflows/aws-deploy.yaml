@@ -1,6 +1,7 @@
 # Reusable: deploy one environment's AWS resources (infra/, one Pulumi stack per environment) to
-# its AWS account. No Synapse credential is in CI: each project's Synapse resources are the apply
-# executor's, run as the project's data manager (docs/how-it-works/index.md). It deploys nothing
+# its AWS account, then start each bucket's apply run. No Synapse credential is in CI: each
+# project's Synapse resources are the apply executor's, run as the project's data manager under
+# their consent to the bucket's config task (docs/how-it-works/index.md). It deploys nothing
 # until the repository variable PULUMI_DEPLOY_ENABLED is true (docs/develop/deploy.md)
 name: aws-deploy
 
@@ -66,6 +67,30 @@ jobs:
           key: rddc-sidecar-aarch64-${{ hashFiles('src/rddc_sidecar.py') }}
       # The state bucket and key (infra/state.yaml), then the stack
       - run: infra/deploy.sh ${{ inputs.environment }} --yes --non-interactive --suppress-progress
+      # A run of each bucket's config task, which records this commit and who merged it, through
+      # the stack's start-apply function; none on a stack without the apply executor. The step
+      # fails, and prints the function's error, when Synapse refuses a bucket's run
+      - name: Start the apply runs
+        shell: bash
+        working-directory: infra
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          EXTERNAL_REFERENCE: ${{ github.repository }}@${{ github.sha }} by ${{ github.actor }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          export PULUMI_BACKEND_URL="s3://rapid-${ENVIRONMENT}-pulumi-state-${account}/aws"
+          name=$(pulumi stack output --json --stack "$ENVIRONMENT" | jq -r '.startApplyFunction // empty')
+          if [ -z "$name" ]; then
+            echo "No start-apply function: the stack has no apply executor"
+            exit 0
+          fi
+          aws lambda invoke --function-name "$name" --cli-binary-format raw-in-base64-out \
+            --payload "$(jq -nc --arg r "$EXTERNAL_REFERENCE" '{externalReference: $r}')" \
+            "$RUNNER_TEMP/start-apply.json" > "$RUNNER_TEMP/invocation.json"
+          cat "$RUNNER_TEMP/start-apply.json"
+          if jq -e '.FunctionError' "$RUNNER_TEMP/invocation.json" > /dev/null; then
+            exit 1
+          fi
       - uses: actions/cache/save@v4
         if: always() && steps.rddc-sidecar.outputs.cache-hit != 'true'
         with:

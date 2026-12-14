@@ -36,14 +36,19 @@ CI and a laptop deploy an environment with the same script, [`infra/deploy.sh`](
 
 2. Merge the pull request.
 
-    **Result:** [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml) runs the same checks, then [`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml), which logs in to the stack's state and runs `pulumi up --stack dev`. While [`PULUMI_DEPLOY_ENABLED`](#switch-on-cis-deploy) is not `true`, it runs only the checks.
+    **Result:** [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml) runs the same checks, then [`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml), which logs in to the stack's state, runs `pulumi up --stack dev`, then starts each bucket's apply run. While [`PULUMI_DEPLOY_ENABLED`](#switch-on-cis-deploy) is not `true`, it runs only the checks.
 
 3. Open a pull request from `dev` into `prod`, and merge it.
 
     **Result:** [`deploy-prod.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-prod.yaml) runs the checks, then deploys to the prod account.
 
 - **One deploy at a time.** One environment deploys one change at a time: a second push waits for the deploy in progress.
-- **No Synapse credential.** CI holds only the environment's AWS role. A project's Synapse resources change only when its data manager runs an apply ([Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project)).
+- **No Synapse credential.** CI holds only the environment's AWS role.
+  After `pulumi up`, it invokes the stack's [`startApplyFunction`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), [`start_apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), with the `externalReference` `<repository>@<commit> by <actor>` ([`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml)).
+  The function reads the [`rapid-infra-apply`](../reference/glossary.md#executor) client's secret and asks Synapse to start a run of each bucket's config task as that client.
+  Synapse runs it as the bucket's data manager, only while their consent to the config task is live ([Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project)).
+  A bucket that Synapse refuses fails the step, which prints each refused bucket and Synapse's reason.
+  A stack without `rapid-infra-apply` in [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors) has no such function, and the step starts nothing.
 
 ## Switch on CI's deploy { #switch-on-cis-deploy }
 
@@ -58,6 +63,7 @@ A stack secret, such as `alarmEmail`, is in the stack's settings, `infra/Pulumi.
    Besides what the stack's other resources need, the role needs:
     - CloudFormation's change set actions on the stack `rapid-<env>-pulumi-state`, and what its bucket and key need;
     - `xray:GetTraceSegmentDestination`, and `logs:PutRetentionPolicy` on `aws/spans`;
+    - `lambda:InvokeFunction` on `rapid-<env>-start-apply`, which CI invokes after each deploy ([Ship a change](#ship-a-change));
     - what [the audit trail](#the-audit-trail) needs.
 2. Create a GitHub environment named after the environment, whose OIDC subject the role trusts.
 3. Set [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) in the environment's config, or the stack's secret `alarmEmail` with `pulumi config set --secret alarmEmail <address>`, which keeps the address out of the public repository.
