@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pulumi
 import pytest
+import yaml
 
 import executor
 import functions
@@ -132,7 +133,6 @@ def resources(tmp_path_factory, built):
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
-            pulumi.runtime.set_config("rapid:pulumiKeyArn", f"arn:aws:kms:{REGION}:{ACCOUNT}:key/k")
             pulumi.runtime.set_mocks(mocks, project="rapid-infra", stack="poc", preview=False)
             pulumi.runtime.test(run_program)()
         finally:
@@ -288,7 +288,7 @@ def test_every_bucket_but_the_replica_and_the_audit_bucket_replicates_to_the_rep
     # An Object Lock bucket replicates only to another Object Lock bucket
     assert AUDIT not in replicated
     sources = {b.inputs["bucket"] for b in resources["aws:s3/bucket:Bucket"]} - {REPLICA, AUDIT}
-    # And the state bucket, which bootstrap.sh creates
+    # And the state bucket, which infra/state.yaml makes
     assert set(replicated) == sources | {f"{PREFIX}-pulumi-state-{ACCOUNT}"}
     for bucket, rules in replicated.items():
         [rule] = rules
@@ -682,6 +682,32 @@ def test_apply_may_write_only_the_synapse_stacks_state(roles, function_roles):
     # Not the AWS stack's, which CI's role writes
     aws_stack = f"{state}/aws/.pulumi/stacks/rapid-infra/poc.json"
     assert apply not in _allowed_roles(roles, "s3:PutObject", aws_stack)
+
+
+def test_apply_uses_the_state_bucket_and_key_that_state_yaml_keeps(
+    resources, roles, function_roles
+):
+    template = yaml.safe_load((ROOT / "infra/state.yaml").read_text())["Resources"]
+
+    def name(resource, prop):
+        sub = template[resource]["Properties"][prop]["Fn::Sub"]
+        return sub.replace("${Environment}", "poc").replace("${AWS::AccountId}", ACCOUNT)
+
+    bucket, alias = name("StateBucket", "BucketName"), name("SecretsKeyAlias", "AliasName")
+    assert bucket == f"{PREFIX}-pulumi-state-{ACCOUNT}"
+    [apply] = [fn for fn in resources["aws:lambda/function:Function"] if fn.name == "apply"]
+    variables = apply.inputs["environment"]["variables"]
+    assert variables["PULUMI_BACKEND_URL"] == f"s3://{bucket}/synapse"
+    assert variables["PULUMI_SECRETS_PROVIDER"] == f"awskms://{alias}?region={REGION}"
+    [grant] = [
+        s
+        for s in roles[function_roles[f"{PREFIX}-apply"]]
+        if "kms:GenerateDataKey" in _listed(s["Action"])
+    ]
+    assert grant["Condition"] == {"ForAnyValue:StringEquals": {"kms:ResourceAliases": alias}}
+    # A new key could not read the stacks' secrets
+    for kept in ("StateBucket", "SecretsKey"):
+        assert template[kept]["DeletionPolicy"] == template[kept]["UpdateReplacePolicy"] == "Retain"
 
 
 def test_only_cleanup_and_invoke_may_delete_secrets(roles, function_roles):

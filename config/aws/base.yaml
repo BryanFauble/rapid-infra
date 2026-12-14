@@ -60,7 +60,7 @@ LAMBDA_ERROR_ALARMS:
   errors_per_5_minutes: 1
 
 # OpenTelemetry traces of every executor Lambda, to CloudWatch through X-Ray
-# Transaction Search, a setting of the whole account and region that infra/bootstrap.sh checks is on
+# Transaction Search, a setting of the whole account and region that infra/deploy.sh checks is on
 # (docs/how-it-works/observability.md#one-trace-per-run)
 TELEMETRY:
   enabled: false

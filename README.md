@@ -34,7 +34,7 @@ It reads two YAML files per environment, [`config/aws/<env>.yaml`](config/aws/) 
 
 | Path | Holds |
 |---|---|
-| [`infra/`](infra/) | The Pulumi program, and `bootstrap.sh`, which prepares an account once |
+| [`infra/`](infra/) | The Pulumi program, `state.yaml` (the CloudFormation stack of its state bucket and key) and `deploy.sh`, which deploys an environment |
 | [`src/`](src/) | The executors' Lambda code: Invoke, Prepare, Sync, Finalize, Cleanup, the apply executor and the cirro-qc-stub, and the run explorer |
 | [`config/`](config/) | The YAML config, one pair of files per environment |
 | [`schema/`](schema/) | The config's JSON Schemas, and the files generated from them |

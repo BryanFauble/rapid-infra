@@ -64,13 +64,8 @@ jobs:
         with:
           path: ~/.cache/rapid-infra/rddc-sidecar
           key: rddc-sidecar-aarch64-${{ hashFiles('src/rddc_sidecar.py') }}
-      # The state bucket (rapid-<env>-pulumi-state-<account>) and key are infra/bootstrap.sh's,
-      # run once per account
-      - working-directory: infra
-        run: |
-          account=$(aws sts get-caller-identity --query Account --output text)
-          pulumi login "s3://rapid-${{ inputs.environment }}-pulumi-state-$account/aws"
-          pulumi up --stack ${{ inputs.environment }} --yes --non-interactive --suppress-progress
+      # The state bucket and key (infra/state.yaml), then the stack
+      - run: infra/deploy.sh ${{ inputs.environment }} --yes --non-interactive --suppress-progress
       - uses: actions/cache/save@v4
         if: always() && steps.rddc-sidecar.outputs.cache-hit != 'true'
         with:

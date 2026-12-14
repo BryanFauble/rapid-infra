@@ -138,7 +138,7 @@ The keys of [`config/aws/{env}.yaml`](https://github.com/Sage-Bionetworks-IT/rap
 
 ### Telemetry
 
-**Telemetry.** [`TELEMETRY`](#awsconfig.telemetry): [OpenTelemetry traces](../how-it-works/observability.md#one-trace-per-run) of every pipeline Lambda, exported to CloudWatch through [X-Ray Transaction Search](../how-it-works/observability.md#a-setting-of-the-whole-account), a setting of the whole account and region that `infra/bootstrap.sh` checks is on.
+**Telemetry.** [`TELEMETRY`](#awsconfig.telemetry): [OpenTelemetry traces](../how-it-works/observability.md#one-trace-per-run) of every pipeline Lambda, exported to CloudWatch through [X-Ray Transaction Search](../how-it-works/observability.md#a-setting-of-the-whole-account), a setting of the whole account and region that `infra/deploy.sh` checks is on.
 
 | Field | Type | Default | Description |
 |---|---|---|---|

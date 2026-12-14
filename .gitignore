@@ -177,8 +177,8 @@ node_modules/
 # The Pulumi program's environment and Lambda bundles (infra/)
 infra/.venv/
 infra/.build/
-# The poc stack's settings, which infra/bootstrap.sh's commands make: its key ARN and encrypted
-# secrets stay out of this public repo
+# The poc stack's settings, which infra/deploy.sh makes: its encrypted secrets stay out of this
+# public repo
 infra/Pulumi.poc.yaml
 
 # The local environment, written by tools/local_stack.py for this machine (docs/develop/local.md)

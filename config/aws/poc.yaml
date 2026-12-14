@@ -2,8 +2,7 @@
 # The executor proof of concept (docs/how-it-works/index.md) in the DPE prod account (profile
 # dpe-prod-admin), apart from the sandbox: its own bucket, project and names (rapid-poc-*).
 # Deployed from a laptop, never by CI (docs/develop/deploy.md):
-#   AWS_PROFILE=dpe-prod-admin infra/bootstrap.sh poc
-#   cd infra && AWS_PROFILE=dpe-prod-admin pulumi up --stack poc
+#   AWS_PROFILE=dpe-prod-admin infra/deploy.sh poc
 # The repo is public, so every account and Synapse user ID here (and in config/synapse/poc.yaml)
 # is a placeholder: fill in the real ones in your working copy before deploying, and never commit
 # them

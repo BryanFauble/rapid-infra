@@ -73,8 +73,6 @@ LOCALSTACK = "http://localhost:4566"
 BUCKET = f"{PREFIX}-provider"
 SOURCE_ID, CONTRIBUTOR_ID = "example-source-local", "example-contributor-local"
 SIDECAR_SCHEMA = "rapid.local-Sidecar-1.1.0"
-# LocalStack keeps a key's ID when it is tagged _custom_id_, so infra/Pulumi.local.yaml can name it
-PULUMI_KEY_ID = "00000000-0000-4000-8000-000000000001"
 ACT_TEAM_ID = "464532"
 UPLOAD = "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties"
 EXTERNAL = "org.sagebionetworks.repo.model.curation.execution.ExternalExecutionTaskProperties"
@@ -373,16 +371,11 @@ def setup(_args):
     }
     sidecar_schema(dm)
 
-    # What infra/bootstrap.sh makes on AWS: the state bucket (versioned, as replication requires)
-    # and the key
-    s3, kms, sm = aws("s3"), aws("kms"), aws("secretsmanager")
+    # The state bucket that infra/state.yaml makes on AWS (versioned, as replication requires)
+    s3, sm = aws("s3"), aws("secretsmanager")
     state_bucket = f"{PREFIX}-pulumi-state-{ACCOUNT}"
     s3.create_bucket(Bucket=state_bucket)
     s3.put_bucket_versioning(Bucket=state_bucket, VersioningConfiguration={"Status": "Enabled"})
-    try:
-        kms.describe_key(KeyId=PULUMI_KEY_ID)
-    except kms.exceptions.NotFoundException:
-        kms.create_key(Tags=[{"TagKey": "_custom_id_", "TagValue": PULUMI_KEY_ID}])
     # Each executor's client secret, which its front door reads ({prefix}/executor/{executorId})
     for executor_name, client in clients.items():
         name = f"{PREFIX}/executor/{EXECUTORS[executor_name]['executorId']}"

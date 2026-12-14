@@ -1405,7 +1405,7 @@
       },
       "Telemetry": {
         "title": "Telemetry",
-        "description": "`TELEMETRY`: OpenTelemetry traces of every pipeline Lambda, exported to CloudWatch through X-Ray Transaction Search, a setting of the whole account and region that `infra/bootstrap.sh` checks is on.",
+        "description": "`TELEMETRY`: OpenTelemetry traces of every pipeline Lambda, exported to CloudWatch through X-Ray Transaction Search, a setting of the whole account and region that `infra/deploy.sh` checks is on.",
         "type": "object",
         "properties": {
           "enabled": {

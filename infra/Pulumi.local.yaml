@@ -7,4 +7,3 @@ config:
   aws:s3UsePathStyle: "true"
   rapid:architecture: x86_64
   rapid:localstack: "true"
-  rapid:pulumiKeyArn: arn:aws:kms:us-east-1:000000000000:key/00000000-0000-4000-8000-000000000001

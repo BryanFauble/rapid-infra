@@ -2,7 +2,7 @@
 rapid-infra's AWS resources: one Pulumi stack per environment (the stack's name is the
 environment's: config/aws/{env}.yaml and config/synapse/{env}.yaml), run with an AWS role, never
 with a Synapse credential. Its state is in s3://{prefix}-pulumi-state-{account}/aws
-(infra/bootstrap.sh). The Synapse half is not here: the apply executor this stack deploys
+(infra/state.yaml). The Synapse half is not here: the apply executor this stack deploys
 creates each project, acting as its data manager (docs/how-it-works/index.md).
 
 Every bucket is hardened and replicated (storage.py), but the audit bucket, which is locked
@@ -237,7 +237,6 @@ executors = Executors(
     provider_buckets=providers,
     results_bucket=results_bucket,
     state_bucket=state_bucket,
-    pulumi_key_arn=stack_config.require("pulumiKeyArn"),
     apply_image_uri=apply_image_uri,
     rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
 )

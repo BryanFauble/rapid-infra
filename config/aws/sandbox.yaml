@@ -1,8 +1,7 @@
 # yaml-language-server: $schema=../../schema/rapid-config.schema.json#/definitions/AwsEnvConfig
 # A personal test environment in the DPE prod account (profile dpe-prod-admin), not RAPID's prod.
 # Deployed from a laptop, never by CI (docs/develop/deploy.md):
-#   AWS_PROFILE=dpe-prod-admin infra/bootstrap.sh sandbox
-#   cd infra && AWS_PROFILE=dpe-prod-admin pulumi up --stack sandbox
+#   AWS_PROFILE=dpe-prod-admin infra/deploy.sh sandbox
 
 # Deploys with credentials for any other account fail. The repo is public, so this and the data
 # manager's ID are placeholders: fill in the real ones in your working copy, and never commit them

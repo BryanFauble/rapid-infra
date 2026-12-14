@@ -101,7 +101,6 @@ class Executors:
         provider_buckets: dict,
         results_bucket: aws.s3.Bucket,
         state_bucket: str,
-        pulumi_key_arn: str,
         apply_image_uri: pulumi.Input[str] | None,
         rddc_files: Path,
     ):
@@ -304,10 +303,14 @@ class Executors:
                         "Resource": state_arn,
                         "Condition": {"StringLike": {"s3:prefix": ["synapse/*", "synapse"]}},
                     },
+                    # The key of the Pulumi secrets (infra/state.yaml), by its alias
                     {
                         "Effect": "Allow",
                         "Action": ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey"],
-                        "Resource": pulumi_key_arn,
+                        "Resource": f"arn:aws:kms:{region}:{account}:key/*",
+                        "Condition": {
+                            "ForAnyValue:StringEquals": {"kms:ResourceAliases": f"alias/{p}-pulumi"}
+                        },
                     },
                 ],
             )

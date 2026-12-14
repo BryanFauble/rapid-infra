@@ -17,6 +17,17 @@ Each environment is one of [`VALID_ENVS`](https://github.com/Sage-Bionetworks-IT
 
 Every stack keeps its state in the account's `rapid-<env>-pulumi-state-<account>` bucket: the AWS half under `/aws`, and the apply executor's Synapse stacks under `/synapse`.
 
+## What each deploy runs { #what-each-deploy-runs }
+
+CI and a laptop deploy an environment with the same script, [`infra/deploy.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/deploy.sh):
+
+1. It deploys [`infra/state.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/state.yaml), the CloudFormation stack `rapid-<env>-pulumi-state`: the state bucket and `alias/rapid-<env>-pulumi`, the key of both halves' Pulumi secrets.
+   Both are kept when the stack is deleted, since a new key could not read the stacks' secrets.
+   When `state.yaml` is unchanged, the deploy leaves the stack as it is.
+2. It keeps `aws/spans` 365 days while X-Ray Transaction Search sends spans there, and warns when it is off ([A setting of the whole account](../how-it-works/observability.md#a-setting-of-the-whole-account)).
+3. It runs [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/) on the stack named after the environment, and makes the stack on the first deploy.
+   The apply executor finds the key by its alias, so no key ARN is in config.
+
 ## Ship a change
 
 1. Branch from `dev`, and open a pull request into `dev`.
@@ -37,24 +48,20 @@ Every stack keeps its state in the account's `rapid-<env>-pulumi-state-<account>
 ## Switch on CI's deploy { #switch-on-cis-deploy }
 
 [`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml) deploys nothing until the repository variable `PULUMI_DEPLOY_ENABLED` is `true` ([GitHub's variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)).
-Set it once `dev`'s and `prod`'s accounts are prepared ([Prepare a new account](#prepare-a-new-account)), and their stack settings, `infra/Pulumi.dev.yaml` and `infra/Pulumi.prod.yaml`, are committed: CI's `pulumi up` reads [`rapid:pulumiKeyArn`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) and the stack's secrets provider from them.
+Set it once `dev`'s and `prod`'s accounts are prepared ([Prepare a new account](#prepare-a-new-account)).
+The first deploy makes the environment's state bucket, key and stack ([What each deploy runs](#what-each-deploy-runs)).
+A stack secret, such as `alarmEmail`, is in the stack's settings, `infra/Pulumi.<env>.yaml`, which CI reads only when it is committed.
 
 ## Prepare a new account
 
-1. Make the stack's state bucket and the key of its Pulumi secrets, once per account, with [`infra/bootstrap.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/bootstrap.sh):
-
-    ```console
-    AWS_PROFILE=<profile> infra/bootstrap.sh <env>
-    ```
-
-    **Result:** the script prints the state bucket, the key, and the `pulumi login`, `pulumi stack init` and `pulumi config set` commands to run next. It also keeps `aws/spans` 365 days, and warns when X-Ray Transaction Search is off ([A setting of the whole account](../how-it-works/observability.md#a-setting-of-the-whole-account)).
-
-2. Run the commands it printed, from `infra/`.
-3. Create a GitHub OpenID Connect (OIDC) deploy role in the account, and name it as the `role-to-assume` of the environment's deploy workflow, such as [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml).
-   Besides what the stack's other resources need, the role needs what [the audit trail](#the-audit-trail) does.
-4. Create a GitHub environment named after the environment, whose OIDC subject the role trusts.
-5. Set [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) in the environment's config, or the stack's secret `alarmEmail` with `pulumi config set --secret alarmEmail <address>`, which keeps the address out of the public repository.
-6. After the first deploy, confirm the subscription email that SNS sends to the address.
+1. Create a GitHub OpenID Connect (OIDC) deploy role in the account, and name it as the `role-to-assume` of the environment's deploy workflow, such as [`deploy-dev.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/deploy-dev.yaml).
+   Besides what the stack's other resources need, the role needs:
+    - CloudFormation's change set actions on the stack `rapid-<env>-pulumi-state`, and what its bucket and key need;
+    - `xray:GetTraceSegmentDestination`, and `logs:PutRetentionPolicy` on `aws/spans`;
+    - what [the audit trail](#the-audit-trail) needs.
+2. Create a GitHub environment named after the environment, whose OIDC subject the role trusts.
+3. Set [`ALARM_EMAIL`](../reference/schemas.md#awsconfig.alarm_email) in the environment's config, or the stack's secret `alarmEmail` with `pulumi config set --secret alarmEmail <address>`, which keeps the address out of the public repository.
+4. After the first deploy, confirm the subscription email that SNS sends to the address.
 
     **Result:** SNS delivers alarms to the address. Before the confirmation, SNS delivers none.
 
@@ -134,15 +141,14 @@ The deploy needs [Docker](https://docs.docker.com/get-started/get-docker/), whic
     uv venv --python 3.13 infra/.venv && uv pip install --python infra/.venv -r requirements.txt pip
     ```
 
-2. [Prepare the account](#prepare-a-new-account), once.
-3. For `poc`, fill in the placeholder IDs of `config/aws/poc.yaml` and `config/synapse/poc.yaml` in your working copy, and never commit them: the public repository holds none of the real ones.
-4. Deploy:
+2. For `poc`, fill in the placeholder IDs of `config/aws/poc.yaml` and `config/synapse/poc.yaml` in your working copy, and never commit them: the public repository holds none of the real ones.
+3. Deploy with [`infra/deploy.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/deploy.sh) ([What each deploy runs](#what-each-deploy-runs)):
 
     ```console
-    cd infra && AWS_PROFILE=<profile> pulumi up --stack <env>
+    AWS_PROFILE=<profile> infra/deploy.sh <env>
     ```
 
-5. [Register the executors](#register-the-executors), then set up each bucket's project and Upload Task as [Adding a provider](add-a-provider.md#3-set-up-the-synapse-project) says.
+4. [Register the executors](#register-the-executors), then set up each bucket's project and Upload Task as [Adding a provider](add-a-provider.md#3-set-up-the-synapse-project) says.
 
 ## Check that no token is left
 

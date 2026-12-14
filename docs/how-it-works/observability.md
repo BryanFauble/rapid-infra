@@ -126,6 +126,6 @@ Of the sidecar's values they carry only the batch ID and file paths, and they ne
 
 !!! warning "Traces need Transaction Search, a setting of the whole account and region"
     X-Ray stores spans in `aws/spans` only while [Transaction Search](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html) is on, a setting of the whole AWS account and region rather than of the stack.
-    The stack never changes it: [`infra/bootstrap.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/bootstrap.sh) warns when it is off, and keeps `aws/spans` for 365 days.
+    The stack never changes it: each deploy's [`infra/deploy.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/deploy.sh) warns when it is off, and keeps `aws/spans` for 365 days.
 
 While Transaction Search is on, X-Ray puts every span sent in that account and region in `aws/spans`, the executors' or not, and indexes 1% of them as trace summaries.
