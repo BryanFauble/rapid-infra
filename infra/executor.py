@@ -15,10 +15,13 @@ The executors (docs/how-it-works/index.md) and what they share.
     aborted → the alarm topic, without the input
     Synapse → the cirro-qc-stub function URL, when configured: {subjectToken, input}, a QC run
         of the subject token's run, done in the invocation
+    CI, after each deploy → start-apply, when rapid-infra-apply is configured, with no function
+        URL: a run of each bucket's config task, started as the apply executor's client
 
 An executor's functions read only its own runs' secrets ({prefix}/run/<executorId>/*), through
 the token key, and Cleanup reads any run's; only Invoke creates them, and only Invoke and
-Cleanup delete them. Only an executor's front door reads its client secret.
+Cleanup delete them. Only an executor's front door, and start-apply, which starts the apply
+executor's runs, read its client secret.
 """
 
 import json
@@ -103,6 +106,7 @@ class Executors:
         state_bucket: str,
         apply_image_uri: pulumi.Input[str] | None,
         rddc_files: Path,
+        control_project_id: str | None = None,
     ):
         p, region, account = ctx.prefix, ctx.region, ctx.account
         # Where the functions call Synapse, when not at endpoint (a local stack's Docker network
@@ -559,6 +563,30 @@ class Executors:
                 statements=[read_client_secret(["cirro-qc-stub"])],
             )
             self.cirro_stub_url = _public_url("cirro-qc-stub", stub)
+        # Start-apply, which CI invokes after each deploy, and Synapse never does: no function URL
+        self.start_apply = None
+        if EXECUTOR_IDS["apply"] in registered:
+            if not control_project_id:
+                raise ValueError(
+                    "SYNAPSE.executors has rapid-infra-apply, but the Synapse template has no "
+                    "control_project_id, the project that holds each bucket's config task"
+                )
+            self.start_apply = function(
+                ctx,
+                "start-apply",
+                handler="invoke.start_apply",
+                code=invoke_code,
+                stage="start-apply",
+                timeout=60,
+                memory=256,
+                environment={
+                    "SYNAPSE_ENDPOINT": synapse_api,
+                    "EXECUTORS": json.dumps({EXECUTOR_IDS["apply"]: client(EXECUTOR_IDS["apply"])}),
+                    "BUCKETS": json.dumps(sorted(projects)),
+                    "CONTROL_PROJECT_ID": control_project_id,
+                },
+                statements=[read_client_secret([EXECUTOR_IDS["apply"]])],
+            )
         stopped = aws.cloudwatch.EventRule(
             "stopped-rule",
             name=f"{p}-run-stopped",

@@ -239,6 +239,7 @@ executors = Executors(
     state_bucket=state_bucket,
     apply_image_uri=apply_image_uri,
     rddc_files=rddc_sidecar.prepare_files(RDDC_TARGET),
+    control_project_id=template.get("control_project_id"),
 )
 
 dashboard(
@@ -264,6 +265,9 @@ pulumi.export("invokeFunction", executors.invoke.name)
 pulumi.export("invokeUrl", executors.invoke_url.function_url)
 if executors.cirro_stub_url:
     pulumi.export("cirroStubUrl", executors.cirro_stub_url.function_url)
+# The function CI invokes after each deploy, to start each bucket's config task run
+if executors.start_apply:
+    pulumi.export("startApplyFunction", executors.start_apply.name)
 pulumi.export("stateMachines", {k: sm.arn for k, sm in executors.state_machines.items()})
 pulumi.export("resultsBucket", results_bucket.bucket)
 pulumi.export("providerBuckets", list(providers))

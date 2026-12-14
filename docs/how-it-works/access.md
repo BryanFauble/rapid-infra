@@ -124,6 +124,7 @@ Each Lambda function's role allows only what its stage does ([`Executors`](https
 | [ResolveStorage](run.md#resolvestorage), [Sync](run.md#syncfiles), [Finalize](run.md#finalize) | No permission | Read their own runs' |
 | [Cleanup](run.md#cleanup) | No permission | Reads and deletes any run's |
 | The apply executor | No permission | Reads its own runs', and writes only the Synapse half of the Pulumi state |
+| [start-apply](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), which has no function URL | No permission | No. It reads only the apply executor's client secret, to start each config task's run as that client |
 | The [run explorer](observability.md#the-dashboard) | No permission | No. The explorer only reads the runs' records in AWS. |
 
 Each file's MD5 comes from the sidecar and its size from Prepare's listing of the folder ([Files that point at the bucket](synapse.md#files-that-point-at-the-bucket)), so Sync registers each file without access to the data.

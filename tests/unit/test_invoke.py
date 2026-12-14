@@ -1,7 +1,10 @@
+import base64
+import io
 import json
 import logging
 import re
 import time
+import urllib.error
 import urllib.request
 from types import SimpleNamespace
 
@@ -571,3 +574,105 @@ def test_cleanup_that_cannot_delete_raises_for_a_retry(aws, synapse, run_secret)
     with pytest.raises(ClientError):
         # call under test
         invoke.cleanup(_stopped(), None)
+
+
+BUCKETS = ["rapid-dev-provider-a", "rapid-dev-provider-b"]
+EXTERNAL_REFERENCE = "Sage-Bionetworks-IT/rapid-infra@0a1b2c3d by octocat"
+
+
+@pytest.fixture
+def client_runs(aws, monkeypatch):
+    """
+    Synapse's POST /auth/v1/oauth2/executor/run behind urlopen: each request, and by dataType
+    the refusal it answers with, (status, Synapse's reason, or a body that is not JSON), else
+    201 with the new run.
+    """
+    monkeypatch.setenv("BUCKETS", json.dumps(BUCKETS))
+    monkeypatch.setenv("CONTROL_PROJECT_ID", "syn100000")
+    fake = SimpleNamespace(requests=[], refusals={})
+
+    def urlopen(request, timeout):
+        fake.requests.append(request)
+        body = json.loads(request.data)
+        if body["dataType"] in fake.refusals:
+            status, reason = fake.refusals[body["dataType"]]
+            data = reason if isinstance(reason, bytes) else json.dumps({"reason": reason}).encode()
+            raise urllib.error.HTTPError(request.full_url, status, "error", {}, io.BytesIO(data))
+        run = {
+            "taskId": 50 + len(fake.requests),
+            "runId": 1,
+            "trigger": "CLIENT",
+            "state": "PENDING",
+            "externalReference": body["externalReference"],
+        }
+        return io.BytesIO(json.dumps(run).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return fake
+
+
+def test_start_apply_starts_a_run_of_each_buckets_config_task_as_the_apply_client(
+    aws, client_runs, caplog
+):
+    caplog.set_level(logging.DEBUG)
+
+    # call under test
+    started = invoke.start_apply({"externalReference": EXTERNAL_REFERENCE}, None)
+
+    assert started == {
+        BUCKETS[0]: {"taskId": 51, "runId": 1},
+        BUCKETS[1]: {"taskId": 52, "runId": 1},
+    }
+    basic = base64.b64encode(f"{APPLY_CLIENT}:{CLIENT_SECRET}".encode()).decode()
+    for request, bucket in zip(client_runs.requests, BUCKETS, strict=True):
+        assert (request.get_method(), request.full_url) == ("POST", f"{ISSUER}/oauth2/executor/run")
+        assert request.get_header("Authorization") == f"Basic {basic}"
+        assert json.loads(request.data) == {
+            "projectId": "syn100000",
+            "dataType": f"config:{bucket}",
+            "externalReference": EXTERNAL_REFERENCE,
+        }
+    assert caplog.text.count('"event": "apply_started"') == 2
+    assert CLIENT_SECRET not in caplog.text and basic not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "status, body, reason",
+    [
+        (403, "No live consent to rapid-infra-apply for task 51", None),
+        (409, "Task 51 has an active run: 9", None),
+        (502, b"<html>Bad Gateway</html>", "<html>Bad Gateway</html>"),
+    ],
+    ids=["no live consent", "an active run", "not JSON"],
+)
+def test_start_apply_tries_every_bucket_then_raises_naming_the_refused_one(
+    aws, client_runs, caplog, status, body, reason
+):
+    caplog.set_level(logging.DEBUG)
+    client_runs.refusals[f"config:{BUCKETS[0]}"] = (status, body)
+
+    with pytest.raises(invoke.StartRefused) as raised:
+        # call under test
+        invoke.start_apply({"externalReference": EXTERNAL_REFERENCE}, None)
+
+    assert str(raised.value) == f"Synapse started no run of {BUCKETS[0]}: {status} {reason or body}"
+    # The other bucket's run started all the same
+    assert len(client_runs.requests) == 2
+    assert caplog.text.count('"event": "apply_started"') == 1
+    assert CLIENT_SECRET not in str(raised.value) + caplog.text
+
+
+def test_start_apply_names_every_refused_bucket(aws, client_runs):
+    client_runs.refusals = {
+        f"config:{BUCKETS[0]}": (403, "No live consent to rapid-infra-apply for task 51"),
+        f"config:{BUCKETS[1]}": (409, "Task 52 has an active run: 9"),
+    }
+
+    with pytest.raises(invoke.StartRefused) as raised:
+        # call under test
+        invoke.start_apply({"externalReference": EXTERNAL_REFERENCE}, None)
+
+    assert str(raised.value) == (
+        f"Synapse started no run of {BUCKETS[0]}: 403 No live consent to rapid-infra-apply for "
+        f"task 51; {BUCKETS[1]}: 409 Task 52 has an active run: 9"
+    )

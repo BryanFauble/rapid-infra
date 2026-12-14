@@ -1,6 +1,7 @@
 """
-The executors' front door, which Synapse invokes with each task run, and their runs' end. One
-bundle: handler and cleanup here, and cirro_stub.py, which shares accept().
+The executors' front door, which Synapse invokes with each task run, their runs' end, and the
+start of each deploy's apply runs. One bundle: handler, cleanup and start_apply here, and
+cirro_stub.py, which shares accept().
 
 handler: Synapse's invocation of a task run, POSTed to the function URL (auth NONE: the subject
     token authenticates the call).
@@ -39,7 +40,17 @@ cleanup: an executor execution stopped (EventBridge, any status) → its run com
     child of Invoke's, whose traceparent is in the execution's input, so the completion is in the
     run's trace.
 
-No function here logs or records a token, and no error it raises carries one.
+start_apply: a deploy's runs of the config tasks, which CI invokes after each deploy.
+    Input:  {"externalReference": "<repository>@<commit> by <actor>"}
+    Output: {<bucket_name>: {"taskId", "runId"}}
+    For each of BUCKETS, it POSTs {projectId: CONTROL_PROJECT_ID, dataType:
+    config:<bucket_name>, externalReference} to /auth/v1/oauth2/executor/run, as the
+    rapid-infra-apply client (HTTP Basic, its client ID and secret, EXECUTORS). Synapse starts a
+    run of that bucket's config task as its run-as user, with the trigger CLIENT and the
+    externalReference, while the data manager's consent to the task is live. After trying every
+    bucket, it raises StartRefused, naming each bucket Synapse refused and Synapse's reason.
+
+No function here logs or records a token or a client secret, and no error it raises carries one.
 """
 
 import base64
@@ -80,6 +91,10 @@ TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange"
 JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"
 # Synapse's signing keys, cached by the container and fetched again for a key it has not seen
 _jwks = jwt.PyJWKClient(f"{AUTH}/oauth2/jwks", lifespan=3600, timeout=task_run.TIMEOUT)
+
+
+class StartRefused(Exception):
+    """Synapse started no run of one or more config tasks: each bucket, and why."""
 
 
 class Refused(Exception):
@@ -321,3 +336,50 @@ def _delete(secret_id: str) -> None:
         secrets.delete_secret(SecretId=secret_id, ForceDeleteWithoutRecovery=True)
     except secrets.exceptions.ResourceNotFoundException:
         pass
+
+
+@telemetry.traced("start-apply")
+def start_apply(event, _context):
+    executor = EXECUTORS["rapid-infra-apply"]
+    secret = secrets.get_secret_value(SecretId=executor["clientSecret"])["SecretString"]
+    basic = base64.b64encode(f"{executor['clientId']}:{secret}".encode()).decode()
+    started, refused = {}, []
+    for bucket in json.loads(os.environ["BUCKETS"]):
+        request = urllib.request.Request(
+            f"{AUTH}/oauth2/executor/run",
+            data=json.dumps(
+                {
+                    "projectId": os.environ["CONTROL_PROJECT_ID"],
+                    "dataType": f"config:{bucket}",
+                    "externalReference": event["externalReference"],
+                }
+            ).encode(),
+            headers={"Authorization": f"Basic {basic}", "Content-Type": "application/json"},
+        )
+        telemetry.add_traceparent(request.headers)
+        try:
+            with urllib.request.urlopen(request, timeout=task_run.TIMEOUT) as response:
+                run = json.load(response)
+        except urllib.error.HTTPError as e:
+            reason = _reason(e)
+            refused.append(f"{bucket}: {e.code} {reason}")
+            logger.warning(
+                json.dumps(
+                    {"event": "apply_refused", "bucket": bucket, "status": e.code, "reason": reason}
+                )
+            )
+            continue
+        started[bucket] = {"taskId": run["taskId"], "runId": run["runId"]}
+        logger.info(json.dumps({"event": "apply_started", "bucket": bucket, **started[bucket]}))
+    if refused:
+        raise StartRefused("Synapse started no run of " + "; ".join(refused))
+    return started
+
+
+def _reason(error: urllib.error.HTTPError) -> str:
+    """Synapse's reason for an error answer: its JSON body's reason, else the body as it is."""
+    text = error.read().decode(errors="replace")
+    try:
+        return json.loads(text)["reason"]
+    except (ValueError, TypeError, KeyError):
+        return text

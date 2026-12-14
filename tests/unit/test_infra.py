@@ -231,6 +231,7 @@ def test_every_traced_function_keeps_every_span_whatever_synapse_sampled(resourc
         "invoke",
         "cleanup",
         "cirro-qc-stub",
+        "start-apply",
     }
     assert {env["OTEL_TRACES_SAMPLER"] for env in traced.values()} == {"always_on"}
 
@@ -724,18 +725,61 @@ def _client_secret(executor_id):
 
 
 @pytest.mark.parametrize(
-    "executor_id, function",
+    "executor_id, functions_",
     [
-        ("rapid-intake", "invoke"),
-        ("rapid-infra-apply", "invoke"),
-        ("cirro-qc-stub", "cirro-qc-stub"),
+        ("rapid-intake", ["invoke"]),
+        # Start-apply starts the apply executor's runs as its client
+        ("rapid-infra-apply", ["invoke", "start-apply"]),
+        ("cirro-qc-stub", ["cirro-qc-stub"]),
     ],
 )
 def test_only_an_executors_front_door_may_read_its_client_secret(
-    roles, function_roles, executor_id, function
+    roles, function_roles, executor_id, functions_
 ):
     readers = _allowed_roles(roles, "secretsmanager:GetSecretValue", _client_secret(executor_id))
-    assert readers == {function_roles[f"{PREFIX}-{function}"]}
+    assert readers == {function_roles[f"{PREFIX}-{f}"] for f in functions_}
+
+
+def test_start_apply_may_read_only_the_apply_clients_secret(roles, function_roles):
+    # Besides writing its log group, and its spans with poc's TELEMETRY on
+    log_write, secret_read = [
+        s
+        for s in roles[function_roles[f"{PREFIX}-start-apply"]]
+        if s["Action"] != "xray:PutTraceSegments"
+    ]
+    assert log_write["Action"] == ["logs:CreateLogStream", "logs:PutLogEvents"]
+    assert secret_read == {
+        "Effect": "Allow",
+        "Action": "secretsmanager:GetSecretValue",
+        "Resource": [
+            f"arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:{PREFIX}/executor/rapid-infra-apply-??????"
+        ],
+    }
+
+
+def test_start_apply_has_no_url_and_starts_each_buckets_config_task_run(resources):
+    [fn] = [fn for fn in resources["aws:lambda/function:Function"] if fn.name == "start-apply"]
+    assert (fn.inputs["name"], fn.inputs["handler"]) == (
+        f"{PREFIX}-start-apply",
+        "invoke.start_apply",
+    )
+    # Only CI invokes it, with its deploy role: no URL, and no permission for anyone else
+    assert not [
+        r
+        for t in ("aws:lambda/functionUrl:FunctionUrl", "aws:lambda/permission:Permission")
+        for r in resources[t]
+        if f"{PREFIX}-start-apply" in (r.inputs.get("functionName"), r.inputs.get("function"))
+    ]
+    variables = fn.inputs["environment"]["variables"]
+    # config/aws/poc.yaml's apply client, and config/synapse/poc.yaml's control project
+    assert json.loads(variables["EXECUTORS"]) == {
+        "rapid-infra-apply": {
+            "clientId": "100002",
+            "clientSecret": f"{PREFIX}/executor/rapid-infra-apply",
+        }
+    }
+    assert json.loads(variables["BUCKETS"]) == [PROVIDER]
+    assert variables["CONTROL_PROJECT_ID"] == "syn100000"
 
 
 def test_the_front_doors_are_function_urls_the_subject_token_authenticates(resources):
