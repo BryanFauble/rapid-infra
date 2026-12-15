@@ -38,7 +38,7 @@ REPLICA_REGION = "us-west-2"
 # ponytail: a commit of Sage-Bionetworks/synapseformation#79's branch (1.1.0, unreleased); repin to
 # the 1.1.0 release once #79 merges
 SYNAPSEFORMATION = (
-    "git+https://github.com/BryanFauble/synapseformation@905260a7ac2753c0c64eeaf99fdd2965e4b05eb3"
+    "git+https://github.com/BryanFauble/synapseformation@9a8189151b6e4b02f278ba4d117df647e6fc2fa7"
 )
 
 env = pulumi.get_stack()

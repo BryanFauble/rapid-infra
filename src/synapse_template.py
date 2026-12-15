@@ -95,6 +95,12 @@ UPLOAD_INSTRUCTIONS = (
     "Upload each batch's files to its folder of the bucket with STS credentials from the sts "
     "folder, then submit its sidecar."
 )
+# The Upload Task's heartbeatSeconds, in Synapse's 600 to 86400. A run whose Map batches all wait
+# for Sync slots that other runs hold reports nothing until a batch starts or THROTTLE_RETRY
+# (infra/executor.py) gives up, about 31 minutes, after up to 4 minutes of quiet before them
+# (task_run.HEARTBEAT_SECONDS). Synapse's default 600 would revoke the queued run's tokens first,
+# so the run would end with no report
+UPLOAD_HEARTBEAT_SECONDS = 2700
 
 
 def load_template(path) -> Dict[str, Any]:
@@ -346,15 +352,17 @@ def synapseformation_template(
         "sidecar_schema_id": project["sidecar_schema_id"],
         "executor_id": "rapid-intake",
         "run_as_principal_id": int(data_manager_id),
+        "heartbeat_seconds": UPLOAD_HEARTBEAT_SECONDS,
     }
+    # A run that needs attention has lost its tokens, so rapid-infra cannot message its failure
+    # list: Synapse messages this one principal of it, as the run-as user
+    failure = ids((project.get("notify") or {}).get("failure") or {})
+    if failure:
+        upload_task["on_error_notify_principal_id"] = int(failure[0])
     if assignee:
         upload_task["assignee"] = assignee
     if project.get("next_task_template"):
         upload_task["next_task_template"] = dict(project["next_task_template"])
-    # ponytail: synapseformation's upload_task takes no heartbeat_seconds or
-    # on_error_notify_principal_id, so the task keeps Synapse's 600-second heartbeat and names no
-    # error contact; set 2700 (infra/executor.py's THROTTLE_RETRY) and notify.failure's first
-    # principal once it takes them
     resources["upload_task"] = {"type": "upload_task", "properties": upload_task}
     # The data manager administers every folder already
     other = [] if not assignee or assignee == data_manager_id else [int(assignee)]

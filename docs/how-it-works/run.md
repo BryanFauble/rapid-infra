@@ -202,13 +202,15 @@ A report only reads the run's access token, and nothing refreshes it.
   A report every 4 minutes keeps within 5 minutes, half of Synapse's least `heartbeatSeconds`, 600, so one late report does not stop the run.
 - **One report per container, not per Map batch.** A Sync invocation skips its first report when its container made the same report for the run less than 4 minutes before, and reports 4 minutes after that one instead.
   So the reports grow with the run's time and Sync's concurrency, not with its files.
-- **Every task keeps Synapse's default `heartbeatSeconds`, 600 seconds**, the Upload Task included: synapseformation's `upload_task` sets none ([`upload_task`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)).
+- **The Upload Task's `heartbeatSeconds` is 2,700 seconds, 45 minutes** ([`UPLOAD_HEARTBEAT_SECONDS`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)).
   A run whose Map batches all wait for a Sync slot reports nothing while they wait, for up to about 31 minutes ([`THROTTLE_RETRY`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py)), after up to 4 minutes of quiet before them.
-  Synapse moves such a run to `NEEDS_ATTENTION` once it has been quiet for 10 minutes.
+  45 minutes outlasts both, so Synapse never takes a queued run for one that stopped.
+  The other tasks keep Synapse's default, 600 seconds, since none of their stages waits.
 
 > **Note.** Every run's Map shares Sync's [`SYNC.max_concurrency`](../reference/schemas.md#sync.max_concurrency) invocations.
-> A run whose Map batches all wait for slots that other runs hold reports nothing, and once it has been quiet for 10 minutes it goes to `NEEDS_ATTENTION`, with no report.
+> A run whose Map batches all wait for slots that other runs hold gives up after about 31 minutes, and is [`FAILED`](../reference/schemas.md#outcome.failed) with its report.
 > Submit the sidecar again once the other runs are done.
+> With [`SYNC.tolerated_failure_percentage`](../reference/schemas.md#sync.tolerated_failure_percentage) above 0, the Map starts more batches after one gives up, and they wait again: a run that stays queued past 45 minutes goes to `NEEDS_ATTENTION`, with no report.
 
 ## The next task { #the-next-task }
 

@@ -6,6 +6,7 @@ import pytest
 from src.synapse_template import (
     PERMISSIONS,
     SYNAPSE_STORAGE,
+    UPLOAD_HEARTBEAT_SECONDS,
     UPLOAD_INSTRUCTIONS,
     Ref,
     compile_projects,
@@ -484,6 +485,8 @@ def test_the_upload_task_runs_the_intake_as_the_data_manager_on_the_projects_own
             "executor_id": "rapid-intake",
             # Synapse takes a principal ID as a number
             "run_as_principal_id": 2000001,
+            # Outlasts a run waiting for Sync slots (UPLOAD_HEARTBEAT_SECONDS)
+            "heartbeat_seconds": UPLOAD_HEARTBEAT_SECONDS,
             "assignee": "3629180",
             "next_task_template": CHAINED["next_task_template"],
         },
@@ -493,6 +496,15 @@ def test_the_upload_task_runs_the_intake_as_the_data_manager_on_the_projects_own
 def test_an_upload_task_without_an_assignee_or_a_next_task_names_neither():
     properties = _resources(PRIVATE)["upload_task"]["properties"]
     assert not {"assignee", "next_task_template"} & set(properties)
+
+
+def test_the_upload_tasks_error_contact_is_the_first_failure_principal_teams_first():
+    failure = {"user_ids": [7000001], "team_ids": [3412395, 3412396]}
+    properties = _resources({**PRIVATE, "notify": {"failure": failure}})["upload_task"][
+        "properties"
+    ]
+    assert properties["on_error_notify_principal_id"] == 3412395
+    assert "on_error_notify_principal_id" not in _resources(PRIVATE)["upload_task"]["properties"]
 
 
 @pytest.mark.parametrize("project", [SHARED, PRIVATE, CHAINED])
