@@ -33,7 +33,7 @@ Later commands keep the checkout until `down`.
 
 ## What `up` does
 
-`up` deploys the executors, registers them, sets up the provider's project and saves its Upload Task.
+`up` deploys the executors, registers them, and sets up the provider's project, its Upload Task included.
 Each step sets LocalStack's keys, its endpoint and the local Pulumi state for itself, so none of it reaches AWS or your Pulumi login.
 
 | Step | Command |
@@ -41,8 +41,7 @@ Each step sets LocalStack's keys, its endpoint and the local Pulumi state for it
 | The OAuth clients and their secrets, the sidecar schema, the Pulumi state bucket and key, and the config | `python tools/local_stack.py setup` |
 | The deploy | `cd infra && pulumi stack select --create local && pulumi up --stack local`, with the shell below |
 | The exchange policies and the registrations | `python tools/local_stack.py register` |
-| The project | `python tools/local_stack.py project` |
-| The Upload Task | `SYNAPSE_AUTH_TOKEN=<the data manager's token> python tools/data_manager.py --env local --bucket rapid-local-provider upload-task` |
+| The project and its Upload Task | `python tools/local_stack.py project` |
 
 **Result:** on LocalStack, the functions, their two front doors as function URLs, the intake state machine, the buckets, the key, the queue and the alarms ([What the deploy makes](add-a-provider.md#what-the-deploy-makes)).
 In the local Synapse, both executors are registered, and the provider's project has its folders, its storage locations on `rapid-local-provider` and its Upload Task ([What connects the provider to Synapse](add-a-provider.md#what-connects-the-provider-to-synapse)).

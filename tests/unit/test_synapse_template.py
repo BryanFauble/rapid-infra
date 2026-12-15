@@ -6,6 +6,7 @@ import pytest
 from src.synapse_template import (
     PERMISSIONS,
     SYNAPSE_STORAGE,
+    UPLOAD_INSTRUCTIONS,
     Ref,
     compile_projects,
     find_refs,
@@ -209,7 +210,7 @@ def test_compile_projects_gives_each_bucket_its_runs_settings():
     }
     assert projects["rapid-test-b"]["dataManagerId"] == "7000002"
     assert projects["rapid-test-b"]["template"] == synapseformation_template(
-        template["projects"][1], "rapid-test-b", "7000002"
+        template["projects"][1], "rapid-test-b", "7000002", "source-b"
     )
 
 
@@ -289,6 +290,15 @@ SHARED = {
     "report_acl": {"edit": {"team_ids": [3629180]}, "view": {"user_ids": [1]}},
 }
 PRIVATE = {"name": "RAPID B", "bucket": B, **S}
+# Each of its runs that SUCCEEDED chains to a QC task
+CHAINED = {
+    **SHARED,
+    "next_task_template": {
+        "data_type": "qc:${sourceId}:${batchId}",
+        "executor_id": "cirro-qc-stub",
+        "assignee": "7000001",
+    },
+}
 
 
 def _by_principal(grants):
@@ -314,12 +324,12 @@ def test_compile_projects_rejects_an_acl_that_lists_the_data_manager(field):
 
 
 def _resources(project=SHARED):
-    return synapseformation_template(project, "rapid-test-a", "2000001")["resources"]
+    return synapseformation_template(project, "rapid-test-a", "2000001", "source-a")["resources"]
 
 
 @pytest.mark.parametrize("project", [SHARED, PRIVATE])
 def test_synapseformation_template_references_only_its_own_resources(project):
-    template = synapseformation_template(project, "rapid-test-a", "2000001")
+    template = synapseformation_template(project, "rapid-test-a", "2000001", "source-a")
     resources = template["resources"]
     refs = []
 
@@ -458,15 +468,53 @@ def test_submissions_folder_has_no_acl_of_its_own_without_another_assignee(assig
     assert "submissions_folder_acl" not in _resources({**SHARED, "assignee": assignee})
 
 
-@pytest.mark.parametrize("project", [SHARED, PRIVATE])
+def test_the_upload_task_runs_the_intake_as_the_data_manager_on_the_projects_own_resources():
+    assert _resources(CHAINED)["upload_task"] == {
+        "type": "upload_task",
+        "properties": {
+            "project": {"Ref": "project"},
+            "data_type": "upload:source-a",
+            "instructions": UPLOAD_INSTRUCTIONS,
+            "source_id": "source-a",
+            "data_storage_location": {"Ref": "bucket_location"},
+            "data_folder": {"Ref": "data_folder"},
+            "submissions_folder": {"Ref": "submissions_folder"},
+            "report_folder": {"Ref": "report_folder"},
+            "sidecar_schema_id": "example.org-Sidecar-1.0.0",
+            "executor_id": "rapid-intake",
+            # Synapse takes a principal ID as a number
+            "run_as_principal_id": 2000001,
+            "assignee": "3629180",
+            "next_task_template": CHAINED["next_task_template"],
+        },
+    }
+
+
+def test_an_upload_task_without_an_assignee_or_a_next_task_names_neither():
+    properties = _resources(PRIVATE)["upload_task"]["properties"]
+    assert not {"assignee", "next_task_template"} & set(properties)
+
+
+@pytest.mark.parametrize("project", [SHARED, PRIVATE, CHAINED])
 def test_synapseformation_parses_the_template(project):
     # requirements-dev.txt installs the apply image's synapseformation
     from synapseformation import engine
 
-    specs = engine.parse_template(synapseformation_template(project, "rapid-test-a", "2000001"))
+    specs = engine.parse_template(
+        synapseformation_template(project, "rapid-test-a", "2000001", "source-a")
+    )
     order = [spec.logical_name for spec in specs]
     assert sorted(order) == sorted(_resources(project))
     assert order.index("sts_folder_acl") < order.index("sts_uploads")
+    # The Upload Task after everything it names
+    for name in (
+        "project",
+        "bucket_location",
+        "data_folder",
+        "submissions_folder",
+        "report_folder",
+    ):
+        assert order.index(name) < order.index("upload_task")
 
 
 @pytest.mark.parametrize("principal", [273948, 273949])

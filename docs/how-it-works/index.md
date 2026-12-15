@@ -60,8 +60,8 @@ The stack reads [`config/aws/<env>.yaml`](../reference/schemas.md#awsconfig) and
 ## AWS and Synapse are set up separately
 
 The Pulumi stack deploys only AWS resources.
-Each provider's Synapse project is declared in [`config/synapse/<env>.yaml`](../reference/schemas.md#synapsetemplate) and set up by the apply executor, [`rapid-infra-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py), acting for the bucket's data manager on one run of the bucket's config task.
-The data manager then saves the project's Upload Task with their own credentials ([`tools/data_manager.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py)).
+Each provider's Synapse project, its Upload Task included, is declared in [`config/synapse/<env>.yaml`](../reference/schemas.md#synapsetemplate) and set up by the apply executor, [`rapid-infra-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py), acting for the bucket's data manager on one run of the bucket's config task.
+The data manager saves the config task in Synapse, which is their consent, and each deploy starts a run of it ([`start-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py)).
 
 The order matters.
 Synapse checks that a bucket's [`owner.txt`](../reference/glossary.md#owner-txt) lists the user creating a [storage location](../reference/glossary.md#storage-location) on it.

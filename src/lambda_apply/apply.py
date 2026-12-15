@@ -11,10 +11,11 @@ Raises ApplyError, which the state machine does not retry, for anything a retry 
 run that raises is completed FAILED by Cleanup.
 
 1. The run's task, read from Synapse with the run's access token (GET /curation/task/{taskId}/
-   run/{taskRunId}), is a bucket's config task, which the data manager started
-   (tools/data_manager.py): its dataType is config:<bucket_name>. The token's user
-   (GET /userProfile) must be the bucket's data manager. The project's Upload Task is not
-   applied here: Synapse saves its runAsPrincipalId only with the user's own credentials.
+   run/{taskRunId}), is a bucket's config task, whose dataType is config:<bucket_name>: the data
+   manager saved it in Synapse, and start-apply (src/lambda_invoke/invoke.py) starts its run on
+   each deploy. The token's user (GET /userProfile) must be the bucket's data manager.
+   The template holds the project's Upload Task, which Synapse saves with the run's token since
+   the config task's delegatedExecutorIds name its executors.
 2. The template is applied with the Pulumi Automation API: one stack per project,
    <environment>-<bucket>, in PULUMI_BACKEND_URL with its secrets under PULUMI_SECRETS_PROVIDER.
    `up` refreshes first, so whatever changed by hand (a principal shared outside config) is put

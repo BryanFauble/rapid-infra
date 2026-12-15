@@ -5,8 +5,8 @@ Change a setting of the stack or of a Synapse project in a pull request, whose c
 
 | Directory | Configures | Read by |
 |---|---|---|
-| [`config/aws/`](../reference/schemas.md#awsconfig) | the Pulumi stack | `pulumi up`, and [`tools/data_manager.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py) for each bucket's values |
-| [`config/synapse/`](../reference/schemas.md#synapsetemplate) | each bucket's Synapse project | `pulumi up`, which gives the apply executor each project's template and the intake executor each project's [`notify`](../reference/schemas.md#project.notify) lists, and [`tools/data_manager.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py) for the Upload Task |
+| [`config/aws/`](../reference/schemas.md#awsconfig) | the Pulumi stack | `pulumi up` |
+| [`config/synapse/`](../reference/schemas.md#synapsetemplate) | each bucket's Synapse project | `pulumi up`, which gives the apply executor each project's template, its Upload Task included, and the intake executor each project's [`notify`](../reference/schemas.md#project.notify) lists |
 
 ## Change an AWS setting
 
@@ -40,12 +40,11 @@ A stage's memory, the Map's size and a run's timing are [`SYNC`](../reference/sc
 ## Change a project's Synapse setup
 
 Edit the project in [`config/synapse/<env>.yaml`](../reference/schemas.md#synapsetemplate), and open a pull request with the change, as for an AWS setting.
-Once it is merged and deployed, the change reaches Synapse in one of three ways:
+Once it is merged and deployed, the change reaches Synapse in one of two ways:
 
 | Keys | Reach Synapse | With |
 |---|---|---|
-| [`name`](../reference/schemas.md#project.name), [`sts_folder`](../reference/schemas.md#project.sts_folder), [`submissions_folder`](../reference/schemas.md#project.submissions_folder), [`assignee`](../reference/schemas.md#project.assignee)'s access to the submissions folder, [`project_acl`](../reference/schemas.md#project.project_acl), [`sts_acl`](../reference/schemas.md#project.sts_acl) and [`report_acl`](../reference/schemas.md#project.report_acl) | at the next apply | `python tools/data_manager.py --env <env> --bucket <bucket_name> apply`, as the bucket's data manager ([Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project)) |
-| [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), [`assignee`](../reference/schemas.md#project.assignee) and [`next_task_template`](../reference/schemas.md#project.next_task_template) | when the Upload Task is saved again | `python tools/data_manager.py --env <env> --bucket <bucket_name> upload-task`, as the bucket's data manager ([Save the Upload Task](add-a-provider.md#4-save-the-upload-task)) |
+| [`name`](../reference/schemas.md#project.name), [`sts_folder`](../reference/schemas.md#project.sts_folder), [`submissions_folder`](../reference/schemas.md#project.submissions_folder), [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), [`assignee`](../reference/schemas.md#project.assignee), [`next_task_template`](../reference/schemas.md#project.next_task_template), [`project_acl`](../reference/schemas.md#project.project_acl), [`sts_acl`](../reference/schemas.md#project.sts_acl) and [`report_acl`](../reference/schemas.md#project.report_acl) | at the apply run that the deploy starts | [`start-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), while the data manager's consent to the bucket's config task is live ([Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project)) |
 | [`notify`](../reference/schemas.md#project.notify) | at the deploy itself | the intake state machine's definition, which every run reads |
 
 **Result:** after the apply, the project's and its folders' sharing settings match the file exactly, and every principal the file does not list is removed ([Sharing matches config](../how-it-works/access.md#sharing-matches-config)).

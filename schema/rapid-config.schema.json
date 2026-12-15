@@ -293,7 +293,7 @@
         },
         "data_manager_id": {
           "title": "Data manager",
-          "description": "The Synapse user ID of the bucket's data manager, written to `owner.txt`. The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user. The data manager then saves the project's Upload Task as its `runAsPrincipalId`, with their own credentials (`tools/data_manager.py`). The intake executor acts as this user too, and accepts a run only when its Upload Task's `runAsPrincipalId` is this user.",
+          "description": "The Synapse user ID of the bucket's data manager, written to `owner.txt`. The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user, under their consent to the bucket's config task, and saves the project's Upload Task with this user as its `runAsPrincipalId`. The intake executor acts as this user too, and accepts a run only when its Upload Task's `runAsPrincipalId` is this user.",
           "type": "string",
           "pattern": "^[0-9]+$",
           "examples": [
@@ -528,7 +528,7 @@
         "failure": {
           "$ref": "#/definitions/Principals",
           "title": "Failure",
-          "description": "Messaged about a failed run (`FAILED`), and a batch with findings. Its first principal, teams first, is also the Upload Task's `onErrorNotifyPrincipalId`, whom Synapse messages, as the data manager, about a run that needs attention and has lost its tokens."
+          "description": "Messaged about a failed run (`FAILED`), and a batch with findings."
         },
         "success": {
           "$ref": "#/definitions/Principals",
@@ -1297,7 +1297,7 @@
       "properties": {
         "control_project_id": {
           "title": "Control project",
-          "description": "The Synapse ID of the project that holds each bucket's config task, an External Execution task of `rapid-infra-apply` whose `dataType` is `config:<bucket_name>`: a run of it applies the bucket's project. A project's own task cannot exist before the project. `tools/data_manager.py` saves the task and starts its run, as the bucket's data manager.",
+          "description": "The Synapse ID of the project that holds each bucket's config task, an External Execution task of `rapid-infra-apply` whose `dataType` is `config:<bucket_name>`: a run of it applies the bucket's project. A project's own task cannot exist before the project. The bucket's data manager saves the task in Synapse, which is their consent, and each deploy starts a run of it (`start-apply`).",
           "type": "string",
           "pattern": "^syn[0-9]+$",
           "examples": [

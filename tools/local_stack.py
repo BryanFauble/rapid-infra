@@ -3,9 +3,8 @@ The local environment (docs/develop/local.md): rapid-infra's executors on LocalS
 a local Synapse that Synapse-Repository-Services runs from a checkout with
 `SYNAPSE_LOCAL_LAMBDA=1 ./local/synapse up`.
 
-    python tools/local_stack.py up       setup, `pulumi up --stack local`, register, project,
-                                          then the Upload Task as the data manager; safe to run
-                                          again
+    python tools/local_stack.py up       setup, `pulumi up --stack local`, register, then
+                                          project; safe to run again
     python tools/local_stack.py verify   a batch the contributor submits to the Upload Task
                                           completes SUCCEEDED, and so does the QC run it chains
                                           to; the contributor reads both runs, the report and
@@ -23,9 +22,10 @@ and up's steps one by one:
     python tools/local_stack.py register writes each executor client's exchange policy as ACT,
                                           then registers the executors with Synapse, at the
                                           local stack's localhost URLs
-    python tools/local_stack.py project  creates the provider's project and folders as its data
-                                          manager, which the apply executor does on AWS (it is
-                                          an image, and LocalStack's free edition has no ECR)
+    python tools/local_stack.py project  creates the provider's project, folders and Upload Task
+                                          as its data manager, with their own token, which the
+                                          apply executor does on AWS (it is an image, and
+                                          LocalStack's free edition has no ECR)
 
 Every step sets LOCAL_ENV for itself and its commands, so it reaches only LocalStack and the
 local Pulumi state.
@@ -541,8 +541,17 @@ def project(_args):
         "reports": ids["report_folder"],
         "sts": ids["sts_folder"],
     }
-    write_private(STATE, {**state, "projectId": ids["project"], "folders": folders})
+    write_private(
+        STATE,
+        {
+            **state,
+            "projectId": ids["project"],
+            "folders": folders,
+            "uploadTaskId": int(ids["upload_task"]),
+        },
+    )
     print(f"project {ids['project']}, folders {folders}: {result.summary.resource_changes}")
+    print(f"Upload Task {ids['upload_task']}")
 
 
 def pulumi(*args):
@@ -571,19 +580,6 @@ def up(args):
     pulumi("up", "--yes", "--skip-preview")
     register(args)
     project(args)
-    # The data manager's consent, which tools/data_manager.py saves on AWS
-    import data_manager
-
-    from src.synapse_template import load_template
-
-    state = json.loads(STATE.read_text())
-    [template] = load_template(ROOT / f"config/synapse/{ENV}.yaml")["projects"]
-    syn = synapse_client(state["users"]["dm"]["token"])
-    task = data_manager.save(
-        syn, data_manager.upload_task(syn, template, SOURCE_ID, int(state["users"]["dm"]["id"]))
-    )
-    write_private(STATE, {**state, "uploadTaskId": task["taskId"]})
-    print(f"Upload Task {task['taskId']}")
 
 
 def follow(reader, task_id, run_id):

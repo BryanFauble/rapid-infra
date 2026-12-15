@@ -154,7 +154,7 @@ The deploy needs [Docker](https://docs.docker.com/get-started/get-docker/), whic
     AWS_PROFILE=<profile> infra/deploy.sh <env>
     ```
 
-4. [Register the executors](#register-the-executors), then set up each bucket's project and Upload Task as [Adding a provider](add-a-provider.md#3-set-up-the-synapse-project) says.
+4. [Register the executors](#register-the-executors), then, once each bucket's data manager has saved its config task, start the apply runs with [`start-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), as [Set up the Synapse project](add-a-provider.md#3-set-up-the-synapse-project) says.
 
 ## Check that no token is left
 

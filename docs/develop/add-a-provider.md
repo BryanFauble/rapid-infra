@@ -1,7 +1,7 @@
 # Adding a provider
 
 A provider is one entry in each of two config files, added in one pull request.
-Merging it deploys the provider's AWS resources, and the bucket's data manager then sets up its Synapse project and Upload Task, which gives the provider's contributors everything they need to send a batch.
+Merging it deploys the provider's AWS resources and, once the bucket's data manager has saved the bucket's config task in Synapse, sets up its Synapse project and Upload Task acting for them, which gives the provider's contributors everything they need to send a batch.
 
 **The example.** Each step ends with the provider `rapid-local-provider` of the [local stack](local.md), deployed and set up on 2026-12-13.
 Its commands and outputs are real, and its IDs are the local Synapse's and LocalStack's.
@@ -105,6 +105,7 @@ projects:  # one Synapse project per provider bucket
 **Result:** [`pr-check.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/pr-check.yaml) runs the pre-commit hooks and the tests, which load every environment's config and test the Pulumi program with Pulumi's mocks ([`tests/unit/test_infra.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tests/unit/test_infra.py)).
 A [`$ref`](../reference/schemas.md#project.bucket) that names no bucket of the environment fails them, and so does a key that fails a check ([What the checks catch](change-config.md#what-the-checks-catch)).
 Merging runs [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/) for the environment ([`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml)), which creates the bucket, its policy and its [`owner.txt`](../reference/glossary.md#owner-txt), and gives the state machines the project's settings.
+Then it starts each bucket's apply run ([3. Set up the Synapse project](#3-set-up-the-synapse-project)).
 
 **Example:** the local stack, deployed again with [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/), changes nothing.
 
@@ -142,7 +143,7 @@ Every name starts with the environment's prefix, `rapid-local`, but a provider b
 | Alarms | Ten: each function's errors alarm, and the queue's depth and age alarms. They notify the topic `rapid-local-alarms`, which has its own policy. The dashboard `rapid-local` shows them. | [`function`, `queue_age_alarm`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/functions.py), [`dashboard`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/dashboard.py) |
 | Secrets | None in the stack. Each executor's client secret, `rapid-local/executor/<executorId>`, is made outside it ([Register the executors](deploy.md#register-the-executors)), and Invoke makes each run's token secret, `rapid-local/run/<executorId>/<run ID>`, for that run alone. | [`Executors`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/executor.py) |
 
-A stack whose [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors) has `rapid-infra-apply` also has the apply executor: its ECR repository and image, its function and its state machine.
+A stack whose [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.executors) has `rapid-infra-apply` also has the apply executor: its ECR repository and image, its function and its state machine, and [`start-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), a function without a URL that the stack output [`startApplyFunction`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) names.
 
 ??? example "Every resource of the example, by kind"
     The resources of `pulumi stack export --stack local`, each as its Pulumi type, its name and its ID.
@@ -261,18 +262,44 @@ A stack whose [`SYNAPSE.executors`](../reference/schemas.md#awsconfig.synapse.ex
 
 ## 3. Set up the Synapse project
 
-As the bucket's data manager, with a token of theirs in `SYNAPSE_AUTH_TOKEN`, run [`tools/data_manager.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py) `apply`:
+The bucket's data manager consents once, in Synapse, by saving the bucket's config task.
+Each deploy then starts a run of it, which sets up the project acting for the data manager.
 
-```console
-python tools/data_manager.py --env <env> --bucket <bucket_name> apply
-```
+1. As the bucket's data manager, signed in to Synapse's web UI, save the bucket's config task in the environment's [`control_project_id`](../reference/schemas.md#synapsetemplate.control_project_id), an External Execution [curation task](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html):
 
-**Result:** the script saves the bucket's config task in the environment's [`control_project_id`](../reference/schemas.md#synapsetemplate.control_project_id), with the `dataType` `config:<bucket_name>`, starts a run of it, and prints the run.
-Synapse invokes the apply executor, [`rapid-infra-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py), for that run, and the executor acts for the data manager on that run only.
-It applies the project's synapseformation template ([`synapseformation_template`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)), then checks that Synapse matches it.
-Run it again after each change to the project's config.
+    | Field | Value |
+    |---|---|
+    | `dataType` | `config:<bucket_name>`, the bucket's [`bucket_name`](../reference/schemas.md#bucket.bucket_name) after [`CONFIG_TASK`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py) |
+    | `executorId` | [`rapid-infra-apply`](../reference/glossary.md#executor) |
+    | `delegatedExecutorIds` | [`rapid-intake`](../reference/glossary.md#executor), and [`cirro-qc-stub`](../reference/glossary.md#executor) when the project's [`next_task_template`](../reference/schemas.md#project.next_task_template) names it |
+    | `runAsPrincipalId` | the data manager, who saves the task |
 
-**Example:** the local stack has no apply executor, so [`tools/local_stack.py project`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) applies the same template as the data manager.
+    **Result:** the saved task is the data manager's consent, bound to that task.
+    `rapid-infra-apply` may act as them on the task's runs, and those runs may save, as them, tasks whose executors are among `delegatedExecutorIds`, such as the project's [Upload Task](../reference/glossary.md#upload-task).
+    The consent lasts 365 days, and Synapse messages the data manager 30 days before it ends; saving the task again renews it.
+    The data manager can revoke it at any time on the task's page (`DELETE /curation/task/{taskId}/consent`, [curation task API](https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.CurationTaskController)).
+    Revoking it cancels at once the active runs of the config task and of every task its runs saved, the Upload Task included, and Synapse refuses their later runs.
+
+2. Deploy ([2. Deploy the AWS resources](#2-deploy-the-aws-resources)).
+   After each `pulumi up`, [`aws-deploy.yaml`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/.github/workflows/aws-deploy.yaml) invokes the stack's [`startApplyFunction`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), [`start_apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), which asks Synapse to start a run of each bucket's config task as the `rapid-infra-apply` client.
+   A stack that CI never deploys starts the runs with the same function, after [`infra/deploy.sh`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/deploy.sh) ([`aws lambda invoke`](https://docs.aws.amazon.com/cli/latest/reference/lambda/invoke.html)):
+
+    ```console
+    AWS_PROFILE=<profile> aws lambda invoke --function-name rapid-<env>-start-apply \
+      --cli-binary-format raw-in-base64-out \
+      --payload '{"externalReference": "Sage-Bionetworks-IT/rapid-infra@<commit> by <your GitHub username>"}' \
+      start-apply.json
+    ```
+
+    **Result:** each run's trigger is `CLIENT`, and its `externalReference`, `<repository>@<commit> by <actor>`, records the commit and who merged it.
+    Synapse invokes the apply executor, [`rapid-infra-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_apply/apply.py), for each run, and the executor acts for the data manager on that run only.
+    It applies the project's synapseformation template ([`synapseformation_template`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py)), then checks that Synapse matches it.
+    The template's [`upload_task`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) is the project's Upload Task, `upload:<source_id>`, whose `taskId` each contributor submits to.
+    It names the project's storage location without STS and its folders, the [`sidecar_schema_id`](../reference/schemas.md#project.sidecar_schema_id), the intake executor `rapid-intake`, the data manager as its run-as user, and the project's [`assignee`](../reference/schemas.md#project.assignee) and [`next_task_template`](../reference/schemas.md#project.next_task_template).
+    Its `heartbeatSeconds` is Synapse's default, 600 seconds ([The run's progress](../how-it-works/run.md#the-runs-progress)).
+    Synapse refuses a bucket's run while the data manager's consent is not live, or while the config task has an active run: the function then raises, naming each refused bucket and Synapse's reason, which fails CI's step.
+
+**Example:** the local stack has no apply executor, so [`tools/local_stack.py project`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) applies the same template, the Upload Task included, as the data manager with their own token.
 Here it applies a change of the project's config to a project set up already: the contributor's `view` in `project_acl`, and the `intake-reports` folder's own sharing settings for the assignee.
 
 ```console
@@ -282,36 +309,6 @@ $ python tools/local_stack.py project
  +  pulumi-python:dynamic:Resource report_folder_acl created (0.19s)
  ~  pulumi-python:dynamic:Resource project_acl updated (0.23s) [diff: ~grants]
 ...
-Resources:
-    + 1 created
-    ~ 1 updated
-    2 changes. 12 unchanged
-project syn9602620, folders {'data': 'syn9602624', 'submissions': 'syn9602622', 'reports': 'syn9602623', 'sts': 'syn9602621'}: {'create': 1, 'same': 12, 'update': 1}
-```
-
-## 4. Save the Upload Task
-
-Once the apply run has completed, save the project's [Upload Task](../reference/glossary.md#upload-task) as the data manager, with `upload-task`:
-
-```console
-python tools/data_manager.py --env <env> --bucket <bucket_name> upload-task
-```
-
-**Result:** the script prints the task, whose `taskId` each contributor submits to.
-The task names the project's storage location and its folders, found by their names, the sidecar schema, the intake executor, the data manager as its run-as user, and the project's [`assignee`](../reference/schemas.md#project.assignee) and [`next_task_template`](../reference/schemas.md#project.next_task_template).
-It also sets `heartbeatSeconds` to 2,700 ([The run's progress](../how-it-works/run.md#the-runs-progress)), and `onErrorNotifyPrincipalId` to the first principal of the project's [`notify.failure`](../reference/schemas.md#notify.failure), when it lists one.
-Synapse saves a task's run-as user only from that user's own credentials, so no executor saves it.
-
-**Example:**
-
-```console
-$ SYNAPSE_AUTH_TOKEN=<the data manager's token> python tools/data_manager.py --env local --bucket rapid-local-provider upload-task
-{"taskId": 1001, "dataType": "upload:example-source-local", "projectId": "syn9602620", "assigneePrincipalId": "3412394",
- "taskProperties": {"concreteType": "org.sagebionetworks.repo.model.curation.execution.UploadTaskProperties",
-  "sourceId": "example-source-local", "dataStorageLocationId": 3, "dataFolderId": "syn9602624",
-  "submissionsFolderId": "syn9602622", "reportFolderId": "syn9602623", "sidecarSchemaId": "rapid.local-Sidecar-1.1.0",
-  "executorId": "rapid-intake", "runAsPrincipalId": 3412393, "heartbeatSeconds": 2700,
-  "nextTaskTemplate": {"dataType": "qc:${sourceId}:${batchId}", "executorId": "cirro-qc-stub"}}, ...}
 ```
 
 ## What connects the provider to Synapse { #what-connects-the-provider-to-synapse }
@@ -328,8 +325,8 @@ Each Synapse object below is one resource of the project's template, or one obje
 | The `sts` folder's STS storage location and upload destination, [`sts_location`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) and [`sts_uploads`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | an STS location on `rapid-local-provider` | the provider bucket, whose policy makes the folder's upload credentials write-only | the apply executor | [STS storage locations](https://help.synapse.org/synapse-docs/compute-directly-on-data-in-synapse-or-s3) |
 | The ACLs [`project_acl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py), [`sts_folder_acl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) and, with a [`report_acl`](../reference/schemas.md#project.report_acl) or an [`assignee`](../reference/schemas.md#project.assignee) other than the data manager, [`report_folder_acl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | `3412394` at [`edit_delete`](../reference/schemas.md#acl.edit_delete) on `sts`, at [`view`](../reference/schemas.md#acl.view) on the project and at [`download`](../reference/schemas.md#acl.download) on `intake-reports` | the teams and users that config lists, which exist in Synapse already | the apply executor | [AccessControlList](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/AccessControlList.html), [teams](https://help.synapse.org/synapse-docs/teams) |
 | The `submissions` folder's ACL, [`submissions_folder_acl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | `3412394`, the [`assignee`](../reference/schemas.md#project.assignee), with READ, CREATE and UPDATE | the Upload Task's assignee, beside [`project_acl`](../reference/schemas.md#project.project_acl)'s grants | the apply executor, from [`assignee`](../reference/schemas.md#project.assignee), when the assignee is not the data manager | [AccessControlList](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/AccessControlList.html) |
-| The [Upload Task](../reference/glossary.md#upload-task) | `1001`, `upload:example-source-local` | the storage location, the folders, the sidecar schema, the intake executor and its run-as user | [`tools/data_manager.py upload-task`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py), as the data manager | [CurationTask](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html) |
-| The config task | none locally | the apply executor, whose run applies the project | [`tools/data_manager.py apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py), as the data manager | [CurationTask](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html) |
+| The [Upload Task](../reference/glossary.md#upload-task), [`upload_task`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/synapse_template.py) | `1001`, `upload:example-source-local` | the storage location, the folders, the sidecar schema, the intake executor and its run-as user | the apply executor, with its run's token, under the config task's consent | [CurationTask](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html) |
+| The config task | none locally | the apply executor, whose run applies the project, and the executors it delegates to | the data manager, in Synapse's web UI ([3. Set up the Synapse project](#3-set-up-the-synapse-project)) | [CurationTask](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html) |
 | The executor registrations `rapid-intake` and `cirro-qc-stub` | endpoint `http://localhost:8082/lambda-url/p3bp2rz2zox60sxahbnvhsuyul4itrbf/` and launch URL `http://localhost:8082/lambda-url/uquc2yqeotjbsic8ylbfl6xyrfeo3xvt/` | Invoke's function URL, [`invokeUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py), and the stub's, [`cirroStubUrl`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/infra/__main__.py) | registered in Synapse ([Register the executors](deploy.md#register-the-executors)); locally [`tools/local_stack.py register`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) | [curation task API](https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.CurationTaskController) |
 | Each executor's OAuth client | clients `100001` and `100002` | the client's secret, `rapid-local/executor/<executorId>` in Secrets Manager, which only that executor's front door reads | made in Synapse ([Register the executors](deploy.md#register-the-executors)); locally [`tools/local_stack.py setup`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/local_stack.py) | [OAuthClient](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/oauth/OAuthClient.html) |
 
@@ -355,9 +352,9 @@ flowchart LR
         reports["intake-reports folder"]
         acl["ACLs from config<br>teams and users"]
         subacl["submissions ACL<br>the assignee"]
-    end
-    subgraph registered["Synapse: saved by the data manager, or registered"]
         task["Upload Task"]
+    end
+    subgraph registered["Synapse: registered"]
         reg["Executor registrations<br>rapid-intake, cirro-qc-stub"]
         client["OAuth clients"]
     end

@@ -27,7 +27,7 @@ A [Pulumi](https://www.pulumi.com/docs/iac/) program, [`infra/`](infra/), deploy
 It reads two YAML files per environment, [`config/aws/<env>.yaml`](config/aws/) and [`config/synapse/<env>.yaml`](config/synapse/), which the JSON Schemas in [`schema/src/`](schema/src/) validate.
 
 - **CI deploys.** A pull request into `dev` runs the tests and pre-commit hooks. Merging it runs `pulumi up --stack dev` in the dev account, and a `dev` → `prod` pull request does the same for prod. CI holds only an AWS role, never a Synapse credential.
-- **Synapse setup runs as the data manager.** `tools/data_manager.py apply` starts a run of the bucket's config task, for which Synapse invokes the `rapid-infra-apply` executor, which applies the project's template with synapseformation acting for the data manager. `tools/data_manager.py upload-task` then saves the project's Upload Task.
+- **Synapse setup runs as the data manager.** The data manager saves the bucket's config task in Synapse, which is their consent to the `rapid-infra-apply` executor. After each deploy, CI invokes the stack's [`start-apply`](src/lambda_invoke/invoke.py) function, which starts a run of each config task. Synapse invokes `rapid-infra-apply` for each run, and it applies the project's template, its Upload Task included, with synapseformation acting for the data manager.
 - **Locally.** `SYNAPSE_LOCAL_LAMBDA=1 SYNAPSE_LOCAL_RAPID=../rapid-infra ./local/synapse up`, in a Synapse-Repository-Services checkout, runs the executors on LocalStack against a local Synapse ([Running the local stack](https://sage-bionetworks-it.github.io/rapid-infra/develop/local.html)).
 
 ## Layout
@@ -38,7 +38,7 @@ It reads two YAML files per environment, [`config/aws/<env>.yaml`](config/aws/) 
 | [`src/`](src/) | The executors' Lambda code: Invoke, Prepare, Sync, Finalize, Cleanup, the apply executor and the cirro-qc-stub, and the run explorer |
 | [`config/`](config/) | The YAML config, one pair of files per environment |
 | [`schema/`](schema/) | The config's JSON Schemas, and the files generated from them |
-| [`tools/`](tools/) | `contribute.py`, `data_manager.py`, `local_stack.py`, `check_no_token.py`, `make_fixtures.py`, `make_schema_docs.py` and `copy_synapse_theme.py` |
+| [`tools/`](tools/) | `contribute.py`, `local_stack.py`, `check_no_token.py`, `make_fixtures.py`, `make_schema_docs.py` and `copy_synapse_theme.py` |
 | [`docs/`](docs/) | The documentation site, built with [Zensical](https://zensical.org/) ([`mkdocs.yml`](mkdocs.yml)) |
 | [`tests/`](tests/) | The unit tests, the Pulumi program's included |
 

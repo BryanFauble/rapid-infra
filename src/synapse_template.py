@@ -6,9 +6,8 @@ $ref.BucketName.<bucket_name>, the BUCKETS entry with that bucket_name.
 The template follows the SynapseTemplate schema (schema/src/, docs/reference/schemas.md);
 config/synapse/example.yaml is an annotated example. compile_projects() turns it into what the
 executors need that a Synapse task does not hold, by bucket: the synapseformation template the
-apply executor applies as the bucket's data manager, and the contributor and notify lists of the
-intake executor's runs of the project's Upload Task, which the data manager saves
-(tools/data_manager.py).
+apply executor applies as the bucket's data manager, the project's Upload Task included, and the
+contributor and notify lists of the intake executor's runs of that task.
 """
 
 import re
@@ -92,6 +91,10 @@ REPORT_FOLDER = "intake-reports"
 # Synapse's own S3 storage, where the submissions and intake-reports folders upload: Synapse
 # reads no file of the protected bucket as a sidecar, nor keeps one as a report's RecordSet
 SYNAPSE_STORAGE = 1
+UPLOAD_INSTRUCTIONS = (
+    "Upload each batch's files to its folder of the bucket with STS credentials from the sts "
+    "folder, then submit its sidecar."
+)
 
 
 def load_template(path) -> Dict[str, Any]:
@@ -216,7 +219,9 @@ def compile_projects(template: Dict[str, Any], buckets: list) -> Dict[str, Dict[
             "contributorId": bucket["contributor_id"],
             "notify": _notify(project),
             "dataManagerId": bucket["data_manager_id"],
-            "template": synapseformation_template(project, bucket_name, bucket["data_manager_id"]),
+            "template": synapseformation_template(
+                project, bucket_name, bucket["data_manager_id"], bucket["source_id"]
+            ),
         }
     return compiled
 
@@ -230,7 +235,7 @@ def _grants(acl: Dict[str, Any]) -> list:
 
 
 def synapseformation_template(
-    project: Dict[str, Any], bucket: str, data_manager_id: str
+    project: Dict[str, Any], bucket: str, data_manager_id: str, source_id: str
 ) -> Dict[str, Any]:
     """
     The synapseformation template of a bucket's project, with every reference a !Ref
@@ -251,7 +256,10 @@ def synapseformation_template(
     - the intake-reports folder, with Synapse's own storage as its upload destination, and its
       own sharing settings when there is a report_acl or an assignee who is not the data
       manager: report_acl's, and download for that assignee, who reads its runs' reports there;
-    - the project's sharing settings, exactly project_acl's, whatever the assignee.
+    - the project's sharing settings, exactly project_acl's, whatever the assignee;
+    - the project's Upload Task, upload:<source_id>, which the intake executor runs as the data
+      manager: on the bucket's location and the data, submissions and intake-reports folders,
+      with the project's sidecar_schema_id, assignee and next_task_template.
 
     Every ACL is exclusive: a principal shared by hand is removed by the next apply. The data
     manager, who creates the project, keeps its own administrator access.
@@ -326,6 +334,28 @@ def synapseformation_template(
         },
     }
     assignee = project.get("assignee")
+    upload_task = {
+        "project": ref("project"),
+        "data_type": f"upload:{source_id}",
+        "instructions": UPLOAD_INSTRUCTIONS,
+        "source_id": source_id,
+        "data_storage_location": ref("bucket_location"),
+        "data_folder": ref("data_folder"),
+        "submissions_folder": ref("submissions_folder"),
+        "report_folder": ref("report_folder"),
+        "sidecar_schema_id": project["sidecar_schema_id"],
+        "executor_id": "rapid-intake",
+        "run_as_principal_id": int(data_manager_id),
+    }
+    if assignee:
+        upload_task["assignee"] = assignee
+    if project.get("next_task_template"):
+        upload_task["next_task_template"] = dict(project["next_task_template"])
+    # ponytail: synapseformation's upload_task takes no heartbeat_seconds or
+    # on_error_notify_principal_id, so the task keeps Synapse's 600-second heartbeat and names no
+    # error contact; set 2700 (infra/executor.py's THROTTLE_RETRY) and notify.failure's first
+    # principal once it takes them
+    resources["upload_task"] = {"type": "upload_task", "properties": upload_task}
     # The data manager administers every folder already
     other = [] if not assignee or assignee == data_manager_id else [int(assignee)]
     report_grants = _grants(project.get("report_acl") or {}) + [

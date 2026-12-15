@@ -13,7 +13,7 @@
     },
     "data_manager_id": {
       "title": "Data manager",
-      "description": "The Synapse user ID of the bucket's data manager, written to `owner.txt`. The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user. The data manager then saves the project's Upload Task as its `runAsPrincipalId`, with their own credentials (`tools/data_manager.py`). The intake executor acts as this user too, and accepts a run only when its Upload Task's `runAsPrincipalId` is this user.",
+      "description": "The Synapse user ID of the bucket's data manager, written to `owner.txt`. The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user, under their consent to the bucket's config task, and saves the project's Upload Task with this user as its `runAsPrincipalId`. The intake executor acts as this user too, and accepts a run only when its Upload Task's `runAsPrincipalId` is this user.",
       "type": "string",
       "pattern": "^[0-9]+$",
       "examples": ["2000003"]

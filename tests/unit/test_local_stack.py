@@ -33,6 +33,12 @@ def test_the_local_configs_follow_their_schemas_and_compile():
     validate_config(_deep_merge(_read_file(Path("config/aws/base.yaml")), aws))
     validate_template(template)
     [project] = compile_projects(template, aws["BUCKETS"]).values()
+    # What `project` applies, the Upload Task that verify submits to included
+    from synapseformation import engine
+
+    assert "upload_task" in {
+        spec.logical_name for spec in engine.parse_template(project["template"])
+    }
     # The contributor submits, reads its runs (the project) and its reports, and uploads
     contributor = int(users["contributor"]["id"])
     acls = {

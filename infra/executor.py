@@ -63,7 +63,8 @@ TASK_RETRY = {
 # A Sync batch that Lambda throttles waits for a slot: concurrent runs share Sync's reserved
 # concurrency, so a busy fleet queues a run's batches rather than failing them. The waits add up
 # to about 31 minutes, in which the run reports nothing, so the Upload Task's heartbeatSeconds
-# (tools/data_manager.py) must outlast them, or Synapse revokes a queued run's tokens first
+# (src/synapse_template.py's upload_task) must outlast them, or Synapse revokes a queued run's
+# tokens first
 THROTTLE_RETRY = {
     "ErrorEquals": ["Lambda.TooManyRequestsException"],
     "IntervalSeconds": 10,

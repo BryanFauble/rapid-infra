@@ -184,7 +184,7 @@ Values of [`object_lock_mode`](#audit.object_lock_mode):
 ???+ note "Details"
 
     [`data_manager_id`](#bucket.data_manager_id)
-    :   The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user. The data manager then saves the project's Upload Task as its [`runAsPrincipalId`](#runcontext.runasprincipalid), with their own credentials (`tools/data_manager.py`). The intake executor acts as this user too, and accepts a run only when its Upload Task's [`runAsPrincipalId`](#runcontext.runasprincipalid) is this user.
+    :   The data manager creates the bucket's storage locations, so only they can register file handles in them. The apply executor sets up the bucket's project only with a run of this user, under their consent to the bucket's config task, and saves the project's Upload Task with this user as its [`runAsPrincipalId`](#runcontext.runasprincipalid). The intake executor acts as this user too, and accepts a run only when its Upload Task's [`runAsPrincipalId`](#runcontext.runasprincipalid) is this user.
 
     [`source_id`](#bucket.source_id)
     :   The Pulumi program checks the ID matches the pinned RDDC sidecar schema's [`sourceId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) pattern. The source ID labels every file, and names each batch's report. A batch's [`batchId`](https://sage-bionetworks.github.io/rddc-model/reference.html#sidecar) is unique within its source.
@@ -230,7 +230,7 @@ user_ids: [2000001]
 ???+ note "Details"
 
     [`control_project_id`](#synapsetemplate.control_project_id)
-    :   A project's own task cannot exist before the project. `tools/data_manager.py` saves the task and starts its run, as the bucket's data manager.
+    :   A project's own task cannot exist before the project. The bucket's data manager saves the task in Synapse, which is their consent, and each deploy starts a run of it (`start-apply`).
 
 ### Project
 
@@ -323,11 +323,6 @@ edit_delete:
 | <a id="notify.contributors"></a>`contributors` | [Principals](#principals) | **Contributors.** Messaged about a batch with findings ([`SUCCEEDED_WITH_FINDINGS`](#outcome.succeeded_with_findings)), a rejected batch included. |
 | <a id="notify.failure"></a>`failure` | [Principals](#principals) | **Failure.** Messaged about a failed run ([`FAILED`](#outcome.failed)), and a batch with findings. |
 | <a id="notify.success"></a>`success` | [Principals](#principals) | **Success.** Messaged about a run that registered every file ([`SUCCEEDED`](#outcome.succeeded)), and a batch with findings. |
-
-???+ note "Details"
-
-    [`failure`](#notify.failure)
-    :   Its first principal, teams first, is also the Upload Task's `onErrorNotifyPrincipalId`, whom Synapse messages, as the data manager, about a run that needs attention and has lost its tokens.
 
 Example:
 

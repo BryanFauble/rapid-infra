@@ -5,7 +5,7 @@ Each change to them is a pull request:
 
 1. The pull request's checks load every environment's config and test the program with Pulumi's mocks.
 2. Merging it runs [`pulumi up`](https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/) for the environment, which deploys the provider buckets and the executors.
-3. [`tools/data_manager.py`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/tools/data_manager.py), run as a bucket's data manager, applies the bucket's Synapse project and saves its Upload Task.
+3. CI then invokes [`start-apply`](https://github.com/Sage-Bionetworks-IT/rapid-infra/blob/dev/src/lambda_invoke/invoke.py), which starts a run of each bucket's config task, saved in Synapse by the bucket's data manager as their consent. The run applies the bucket's Synapse project and its Upload Task as the data manager.
 
 | To | Read |
 |---|---|

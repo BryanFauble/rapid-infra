@@ -6,7 +6,7 @@
   "properties": {
     "control_project_id": {
       "title": "Control project",
-      "description": "The Synapse ID of the project that holds each bucket's config task, an External Execution task of `rapid-infra-apply` whose `dataType` is `config:<bucket_name>`: a run of it applies the bucket's project. A project's own task cannot exist before the project. `tools/data_manager.py` saves the task and starts its run, as the bucket's data manager.",
+      "description": "The Synapse ID of the project that holds each bucket's config task, an External Execution task of `rapid-infra-apply` whose `dataType` is `config:<bucket_name>`: a run of it applies the bucket's project. A project's own task cannot exist before the project. The bucket's data manager saves the task in Synapse, which is their consent, and each deploy starts a run of it (`start-apply`).",
       "type": "string",
       "pattern": "^syn[0-9]+$",
       "examples": ["syn1000007"]
